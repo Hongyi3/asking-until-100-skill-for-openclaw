@@ -5,6 +5,7 @@ Render a provisional ASCII project structure for high-rigor coding reports.
 
 from __future__ import annotations
 
+import re
 import sys
 
 TEMPLATES = {
@@ -54,10 +55,56 @@ TEMPLATES = {
     shared/
   tooling/
   package.json""",
+    "github-actions-pipeline": """repo/
+  .github/
+    workflows/
+      ci.yml
+      deploy.yml
+  scripts/
+    build.sh
+    rollback.sh
+  docs/
+    runbooks/
+      release.md
+  pyproject.toml""",
+    "delivery-pipeline": """repo/
+  ci/
+    pipeline.yml
+  scripts/
+    build.sh
+    deploy.sh
+    rollback.sh
+  docs/
+    runbooks/
+      release.md""",
 }
 
+TERM_SEPARATOR_PATTERN = r"[\s./_-]+"
 
-def infer_template(prompt: str) -> str:
+
+def _matches_term(prompt: str, term: str) -> bool:
+    parts = re.findall(r"[a-z0-9]+", term.lower())
+    if not parts:
+        return False
+    pattern = r"\b" + TERM_SEPARATOR_PATTERN.join(re.escape(part) for part in parts) + r"\b"
+    return re.search(pattern, prompt.lower()) is not None
+
+
+def _infer_build_template(prompt: str) -> str | None:
+    if _matches_term(prompt, "github actions"):
+        return "github-actions-pipeline"
+    if any(
+        _matches_term(prompt, term)
+        for term in ("ci/cd", "ci", "pipeline", "release", "deploy", "deployment", "rollback")
+    ):
+        return "delivery-pipeline"
+    return None
+
+
+def infer_template(prompt: str, task_type: str | None = None) -> str | None:
+    if task_type == "build":
+        return _infer_build_template(prompt)
+
     lowered = prompt.lower()
     if "monorepo" in lowered:
         return "monorepo"

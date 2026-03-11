@@ -36,7 +36,7 @@ that starts with a provisional project structure and then asks about:
 3. Constraints, risks, and non-functional requirements
 4. Unknowns that block implementation sequencing
 
-The project structure is a proposed working hypothesis, not a committed design.
+The project structure is a provisional working hypothesis, not a committed design.
 
 ## OpenClaw constraints
 

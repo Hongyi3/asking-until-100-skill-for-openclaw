@@ -1,7 +1,7 @@
 # Coding Report Format
 
 For highest-rigor coding and project-build tasks, begin with a provisional ASCII project structure
-under `Proposed Project Structure` and then emit sections in this order:
+under `Provisional Project Structure` and then emit sections in this order:
 
 1. `Working Hypothesis`
 2. `Architecture Questions`

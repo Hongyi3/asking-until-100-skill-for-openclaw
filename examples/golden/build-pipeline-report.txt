@@ -1,21 +1,24 @@
 Task type: build
 Mode: report
 Rigor: highest
-Readiness: 75/100
+Readiness: 67/100
 Profile sources: defaults -> bundled:discovery-max.yaml
 Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, secrets, timeline, success_criteria
-Missing dimensions: constraints, secrets, timeline
+Missing dimensions: constraints, secrets, timeline, success_criteria
 
 Provisional Project Structure
-service/
-  src/
-    app.py
-    routes/
-    domain/
-    integrations/
-  tests/
+repo/
+  .github/
+    workflows/
+      ci.yml
+      deploy.yml
+  scripts/
+    build.sh
+    rollback.sh
+  docs/
+    runbooks/
+      release.md
   pyproject.toml
-  README.md
 
 Working Hypothesis
 - The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints, secrets, timeline.
@@ -24,7 +27,15 @@ Architecture Questions
 - No critical gaps detected in this section from the prompt alone.
 
 Product Questions
-- No critical gaps detected in this section from the prompt alone.
+- What makes this build/setup task successful?
+  Why this matters: Acceptance criteria change how much polish, testing, and hardening is justified.
+  Working hypothesis: A reproducible local command plus one passing CI path is probably the minimal meaningful target.
+  Suggested answers:
+  - usable happy path
+  - tests or checks pass
+  - production-ready handoff
+  - other
+  Free-form: provide your own answer if none of the options fit.
 
 Constraint Questions
 - Which constraints are non-negotiable?
@@ -59,3 +70,4 @@ Decision-Critical Unknowns
 - constraints: Unstated constraints can dominate all other design choices.
 - secrets: Credential handling may impose integration or deployment constraints.
 - timeline: Delivery pressure may require a narrower or more reversible approach.
+- success_criteria: The finish line is underspecified, so verification depth and scope could drift.

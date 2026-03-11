@@ -30,11 +30,14 @@ def main() -> int:
     args = parser.parse_args()
 
     explicit_override = Path(args.profile).resolve() if args.profile else None
-    output = render_profile_explanation(
-        explicit_override=explicit_override,
-        bundled_profile=args.bundled_profile,
-        cwd=Path(args.cwd).resolve(),
-    )
+    try:
+        output = render_profile_explanation(
+            explicit_override=explicit_override,
+            bundled_profile=args.bundled_profile,
+            cwd=Path(args.cwd).resolve(),
+        )
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"error: {exc}\n")
     print(output)
     return 0
 

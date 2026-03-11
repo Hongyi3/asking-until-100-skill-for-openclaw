@@ -24,3 +24,12 @@ def test_invalid_task_name_fails_validation() -> None:
 def test_invalid_dimension_name_fails_validation() -> None:
     errors = validate_profile(EXAMPLES_DIR / "configs" / "invalid-dimension.yaml")
     assert any("uses invalid dimension" in error for error in errors)
+
+
+def test_malformed_yaml_is_reported_as_validation_error(tmp_path: Path) -> None:
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("version: 1\nbehavior: [\n", encoding="utf-8")
+
+    errors = validate_profile(malformed)
+
+    assert any("invalid YAML" in error for error in errors)

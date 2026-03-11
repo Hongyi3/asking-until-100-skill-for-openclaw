@@ -1,13 +1,24 @@
 Task type: build
-Mode: guided
+Mode: deep
 Rigor: high
-Readiness: 90/100
+Readiness: 80/100
 Profile sources: defaults -> bundled:default-profile.yaml
 Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, success_criteria
-Missing dimensions: constraints
+Missing dimensions: constraints, success_criteria
 
 Working Hypothesis
-- The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints.
+- The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints, success_criteria.
+
+Product Questions
+- What makes this build/setup task successful?
+  Why this matters: Acceptance criteria change how much polish, testing, and hardening is justified.
+  Working hypothesis: A reproducible local command plus one passing CI path is probably the minimal meaningful target.
+  Suggested answers:
+  - usable happy path
+  - tests or checks pass
+  - production-ready handoff
+  - other
+  Free-form: provide your own answer if none of the options fit.
 
 Constraint Questions
 - Which constraints are non-negotiable?
@@ -22,3 +33,4 @@ Constraint Questions
 
 Decision-Critical Unknowns
 - constraints: Unstated constraints can dominate all other design choices.
+- success_criteria: The finish line is underspecified, so verification depth and scope could drift.

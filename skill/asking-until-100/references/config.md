@@ -41,3 +41,4 @@ task_overrides:
 - Canonical readiness dimensions are `goal`, `success_criteria`, `repo_state`, `architecture`, `product_behavior`, `environment`, `interfaces`, `constraints`, `runtime`, `package_manager`, `deploy_target`, `ci_provider`, `rollback`, `logs`, `evidence`, `boundaries`, `dependencies`, `tradeoffs`, `data_flow`, `scale`, `secrets`, and `timeline`.
 - `required_dimensions` define what must be clarified before claiming strong readiness for that task.
 - `report_trigger` means the task may escalate into the structured report format.
+- Unknown bundled profile names or paths are load errors; they do not fall back silently.

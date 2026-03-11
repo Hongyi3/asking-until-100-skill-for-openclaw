@@ -8,6 +8,8 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+import re
+from functools import lru_cache
 from typing import Any
 
 import yaml
@@ -73,127 +75,95 @@ REPORT_SECTIONS = (
     "Constraint Questions",
     "Decision-Critical Unknowns",
 )
+TERM_SEPARATOR_PATTERN = r"[\s./_-]+"
 
-BUILT_IN_DEFAULT_PROFILE: dict[str, Any] = {
-    "version": 1,
-    "model_assumptions": {
-        "family": "gpt-5.4",
-        "reasoning_effort": "xhigh",
-    },
-    "behavior": {
-        "target_readiness": 85,
-        "default_rigor": "medium",
-        "max_initial_questions": 4,
-        "max_follow_up_questions": 2,
-        "include_answer_options": True,
-        "thought_provoking_ratio": 0.20,
-        "report_for_high_rigor_coding": True,
-    },
-    "task_overrides": {
-        "coding": {
-            "rigor": "high",
-            "report_trigger": True,
-            "required_dimensions": [
-                "goal",
-                "repo_state",
-                "architecture",
-                "product_behavior",
-                "environment",
-                "interfaces",
-                "constraints",
-                "success_criteria",
-            ],
-        },
-        "build": {
-            "rigor": "high",
-            "report_trigger": True,
-            "required_dimensions": [
-                "goal",
-                "repo_state",
-                "runtime",
-                "package_manager",
-                "deploy_target",
-                "ci_provider",
-                "constraints",
-                "rollback",
-                "logs",
-                "success_criteria",
-            ],
-        },
-        "architecture": {
-            "rigor": "high",
-            "report_trigger": False,
-            "required_dimensions": [
-                "goal",
-                "boundaries",
-                "dependencies",
-                "data_flow",
-                "tradeoffs",
-                "constraints",
-                "success_criteria",
-            ],
-        },
-        "debugging": {
-            "rigor": "high",
-            "report_trigger": False,
-            "required_dimensions": [
-                "goal",
-                "repo_state",
-                "environment",
-                "runtime",
-                "evidence",
-                "constraints",
-                "success_criteria",
-            ],
-        },
-        "discovery": {
-            "rigor": "medium",
-            "report_trigger": False,
-            "required_dimensions": [
-                "goal",
-                "repo_state",
-                "product_behavior",
-                "constraints",
-                "success_criteria",
-            ],
-        },
-        "general": {
-            "rigor": "medium",
-            "report_trigger": False,
-            "required_dimensions": [
-                "goal",
-                "constraints",
-                "success_criteria",
-            ],
-        },
-    },
-}
-
-TASK_KEYWORDS = (
-    ("debugging", ("debug", "bug", "fix", "broken", "failing", "traceback", "stack trace", "error")),
-    ("build", ("build", "deploy", "deployment", "ci", "pipeline", "package", "release", "shipping")),
-    ("architecture", ("architecture", "design", "system", "boundary", "boundaries", "tradeoff")),
-    (
-        "coding",
-        (
-            "implement",
-            "scaffold",
-            "feature",
-            "app",
-            "service",
-            "api",
-            "frontend",
-            "backend",
-            "endpoint",
-        ),
+TASK_SIGNAL_WEIGHTS: dict[str, tuple[tuple[str, int], ...]] = {
+    "build": (
+        ("ci/cd", 5),
+        ("ci", 4),
+        ("cd", 3),
+        ("pipeline", 4),
+        ("github actions", 4),
+        ("gitlab ci", 4),
+        ("circleci", 4),
+        ("jenkins", 4),
+        ("buildkite", 4),
+        ("release", 3),
+        ("rollback", 3),
+        ("artifact", 2),
+        ("artifacts", 2),
+        ("package", 2),
+        ("packaging", 2),
+        ("publish", 2),
+        ("publishing", 2),
+        ("deploy", 2),
+        ("deploys", 2),
+        ("deployed", 2),
+        ("deployment", 2),
+        ("shipping", 1),
     ),
-    ("discovery", ("explore", "inspect", "understand", "audit", "investigate", "map")),
-)
+    "architecture": (
+        ("architecture", 3),
+        ("design", 3),
+        ("system", 2),
+        ("boundary", 2),
+        ("boundaries", 2),
+        ("tradeoff", 2),
+        ("trade-off", 2),
+        ("data flow", 2),
+        ("module split", 2),
+    ),
+    "debugging": (
+        ("traceback", 4),
+        ("stack trace", 4),
+        ("exception", 4),
+        ("root cause", 4),
+        ("repro", 3),
+        ("reproduce", 3),
+        ("error", 3),
+        ("debug", 2),
+        ("bug", 2),
+        ("broken", 1),
+        ("failing", 1),
+        ("fix", 1),
+    ),
+    "discovery": (
+        ("explore", 2),
+        ("inspect", 2),
+        ("understand", 2),
+        ("audit", 2),
+        ("investigate", 2),
+        ("map", 2),
+    ),
+    "coding": (
+        ("implement", 2),
+        ("scaffold", 2),
+        ("feature", 2),
+        ("endpoint", 2),
+        ("frontend", 2),
+        ("backend", 2),
+        ("api", 1),
+        ("app", 1),
+        ("service", 1),
+        ("site", 1),
+        ("cli", 1),
+    ),
+}
+TASK_TYPE_PRIORITY = ("build", "architecture", "debugging", "discovery", "coding")
 
 DIMENSION_SIGNALS = {
     "goal": ("build", "create", "implement", "fix", "design", "set up", "scaffold", "add"),
     "success_criteria": ("acceptance", "done", "success", "working", "ready", "must pass", "should"),
-    "repo_state": ("existing", "current", "repo", "repository", "codebase", "already", "in this project"),
+    "repo_state": (
+        "existing",
+        "current",
+        "repo",
+        "repository",
+        "codebase",
+        "already",
+        "in this project",
+        "monorepo",
+    ),
     "architecture": (
         "architecture",
         "service",
@@ -209,7 +179,18 @@ DIMENSION_SIGNALS = {
     ),
     "product_behavior": ("user", "workflow", "feature", "behavior", "screen", "page", "endpoint", "flow"),
     "environment": ("local", "staging", "production", "docker", "container", "mac", "linux", "windows", "env"),
-    "interfaces": ("api", "schema", "contract", "input", "output", "request", "response", "database", "db"),
+    "interfaces": (
+        "api",
+        "fastapi",
+        "schema",
+        "contract",
+        "input",
+        "output",
+        "request",
+        "response",
+        "database",
+        "db",
+    ),
     "constraints": (
         "constraint",
         "deadline",
@@ -217,14 +198,28 @@ DIMENSION_SIGNALS = {
         "performance",
         "secure",
         "security",
-        "maintain",
+        "maintainability",
+        "maintainable",
         "compatible",
         "preserve",
         "without",
     ),
     "runtime": ("python", "node", "runtime", "version", "java", "ruby", "go", "deno"),
     "package_manager": ("npm", "pnpm", "yarn", "pip", "poetry", "uv", "cargo", "bundler"),
-    "deploy_target": ("aws", "gcp", "azure", "vercel", "netlify", "kubernetes", "ecs", "serverless", "deploy"),
+    "deploy_target": (
+        "aws",
+        "gcp",
+        "azure",
+        "vercel",
+        "netlify",
+        "kubernetes",
+        "ecs",
+        "serverless",
+        "deploy",
+        "deploys",
+        "deployed",
+        "fly.io",
+    ),
     "ci_provider": ("github actions", "gitlab", "circleci", "jenkins", "buildkite", "ci"),
     "rollback": ("rollback", "revert", "fallback", "backout"),
     "logs": ("logs", "log", "output", "stderr", "stdout"),
@@ -567,6 +562,16 @@ def assets_dir() -> Path:
     return skill_root() / "assets"
 
 
+def available_bundled_profiles() -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            path.stem
+            for path in assets_dir().iterdir()
+            if path.is_file() and path.suffix in {".yaml", ".yml"}
+        )
+    )
+
+
 def bundled_profile_path(profile_name: str | Path | None = None) -> Path:
     if profile_name is None:
         return assets_dir() / f"{DEFAULT_BUNDLED_PROFILE}.yaml"
@@ -575,10 +580,21 @@ def bundled_profile_path(profile_name: str | Path | None = None) -> Path:
     if candidate.exists():
         return candidate.resolve()
 
+    if candidate.is_absolute() or candidate.parent != Path("."):
+        raise ValueError(f"bundled profile path '{profile_name}' does not exist")
+
     normalized = str(profile_name)
-    if not normalized.endswith(".yaml"):
+    if not normalized.endswith((".yaml", ".yml")):
         normalized = f"{normalized}.yaml"
-    return (assets_dir() / normalized).resolve()
+
+    bundled_path = (assets_dir() / normalized).resolve()
+    if bundled_path.exists():
+        return bundled_path
+
+    available = ", ".join(available_bundled_profiles())
+    raise ValueError(
+        f"unknown bundled profile '{profile_name}'; available bundled profiles: {available}"
+    )
 
 
 def discover_repo_profile(start_dir: Path | None = None) -> Path | None:
@@ -591,12 +607,38 @@ def discover_repo_profile(start_dir: Path | None = None) -> Path | None:
 
 
 def load_yaml_mapping(path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raise
+
+    try:
+        data = yaml.safe_load(raw)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{path}: invalid YAML: {exc}") from exc
+
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: top-level content must be a mapping")
     return data
+
+
+@lru_cache(maxsize=None)
+def _compiled_term_pattern(term: str) -> re.Pattern[str]:
+    parts = re.findall(r"[a-z0-9]+", term.lower())
+    if not parts:
+        raise ValueError(f"cannot compile an empty term pattern from {term!r}")
+    pattern = r"\b" + TERM_SEPARATOR_PATTERN.join(re.escape(part) for part in parts) + r"\b"
+    return re.compile(pattern)
+
+
+def _matches_term(lowered_prompt: str, term: str) -> bool:
+    return _compiled_term_pattern(term).search(lowered_prompt) is not None
+
+
+def _matches_any_term(lowered_prompt: str, terms: tuple[str, ...]) -> bool:
+    return any(_matches_term(lowered_prompt, term) for term in terms)
 
 
 def _error(source: Path | str, message: str) -> str:
@@ -799,13 +841,15 @@ def load_effective_profile(
     bundled_profile: str | Path | None = None,
     cwd: Path | None = None,
 ) -> ProfileResolution:
-    effective_profile = deepcopy(BUILT_IN_DEFAULT_PROFILE)
+    effective_profile = _load_layer(
+        bundled_profile_path(DEFAULT_BUNDLED_PROFILE),
+        allow_partial=False,
+    )
     sources = ["defaults"]
 
     bundled_path = bundled_profile_path(bundled_profile)
-    if bundled_path.exists():
-        effective_profile = deep_merge(effective_profile, _load_layer(bundled_path, allow_partial=False))
-        sources.append(f"bundled:{bundled_path.name}")
+    effective_profile = deep_merge(effective_profile, _load_layer(bundled_path, allow_partial=False))
+    sources.append(f"bundled:{bundled_path.name}")
 
     repo_profile = discover_repo_profile(cwd)
     if repo_profile is not None:
@@ -841,8 +885,18 @@ def infer_task_type(prompt: str, explicit_task_type: str | None = None) -> str:
         return explicit_task_type
 
     lowered = prompt.lower()
-    for task_type, keywords in TASK_KEYWORDS:
-        if any(keyword in lowered for keyword in keywords):
+    scores = {
+        task_type: sum(
+            weight for term, weight in signals if _matches_term(lowered, term)
+        )
+        for task_type, signals in TASK_SIGNAL_WEIGHTS.items()
+    }
+    best_score = max(scores.values(), default=0)
+    if best_score == 0:
+        return "general"
+
+    for task_type in TASK_TYPE_PRIORITY:
+        if scores.get(task_type, 0) == best_score:
             return task_type
     return "general"
 
@@ -855,7 +909,7 @@ def infer_present_dimensions(prompt: str) -> set[str]:
         present.add("goal")
 
     for dimension, signals in DIMENSION_SIGNALS.items():
-        if any(signal in lowered for signal in signals):
+        if _matches_any_term(lowered, signals):
             present.add(dimension)
 
     if "existing" in lowered or "current" in lowered:
@@ -945,7 +999,11 @@ def assess_prompt(prompt: str, profile: dict[str, Any], explicit_task_type: str 
         missing_dimensions,
         limit=question_limit,
     )
-    structure_template = infer_template(prompt) if mode == "report" and task_type in REPORT_TASK_TYPES else None
+    structure_template = (
+        infer_template(prompt, task_type=task_type)
+        if mode == "report" and task_type in REPORT_TASK_TYPES
+        else None
+    )
 
     return PlanningResult(
         task_type=task_type,
@@ -1056,13 +1114,18 @@ def render_preview_text(
         f"Missing dimensions: {_format_dimension_list(result.missing_dimensions)}",
     ]
 
-    if result.mode == "report" and result.structure_template is not None:
+    if result.mode == "report":
+        lines.append("")
+        if result.structure_template is not None:
+            lines.extend(
+                [
+                    "Provisional Project Structure",
+                    render_structure(result.structure_template),
+                    "",
+                ]
+            )
         lines.extend(
             [
-                "",
-                "Provisional Project Structure",
-                render_structure(result.structure_template),
-                "",
                 "Working Hypothesis",
                 f"- {result.working_hypothesis}",
             ]

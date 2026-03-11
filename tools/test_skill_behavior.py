@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = REPO_ROOT / "skill" / "asking-until-100" / "scripts"
@@ -14,6 +16,8 @@ if str(SCRIPT_DIR) not in sys.path:
 from planner import assess_prompt
 from planner import load_effective_profile
 from planner import load_yaml_mapping
+from planner import infer_present_dimensions
+from planner import infer_task_type
 from planner import render_preview_text
 from planner import validate_profile_data
 from render_project_structure import infer_template
@@ -74,9 +78,32 @@ def test_mode_selection_uses_missing_dimensions_not_just_task_keywords() -> None
     )
 
     assert sparse.mode == "report"
-    assert detailed.mode == "deep"
+    assert detailed.mode == "guided"
     assert len(sparse.missing_dimensions) > len(detailed.missing_dimensions)
-    assert detailed.missing_dimensions == ()
+    assert detailed.missing_dimensions == ("product_behavior",)
+
+
+def test_build_task_inference_beats_generic_debugging_cues() -> None:
+    profile = load_effective_profile(bundled_profile="default-profile", cwd=REPO_ROOT).profile
+    prompt = "Fix the failing CI pipeline for our existing Python service."
+
+    result = assess_prompt(
+        prompt,
+        profile,
+    )
+    preview = render_preview_text(prompt, bundled_profile="default-profile", cwd=REPO_ROOT)
+
+    assert result.task_type == "build"
+    assert result.mode == "report"
+    assert result.structure_template == "delivery-pipeline"
+    assert "repo/" in preview
+    assert "service/\n  src/" not in preview
+
+
+@pytest.mark.parametrize("prompt", ["decision", "specific"])
+def test_boundary_aware_task_inference_avoids_ci_false_positives(prompt: str) -> None:
+    assert infer_task_type(prompt) == "general"
+    assert "ci_provider" not in infer_present_dimensions(prompt)
 
 
 def test_report_output_keeps_structure_before_required_sections() -> None:
@@ -103,12 +130,41 @@ def test_report_output_keeps_structure_before_required_sections() -> None:
     assert "packages/" in preview
 
 
+def test_contract_heading_is_consistently_provisional() -> None:
+    preview = render_preview_text(
+        _read_example("prompts/coding-greenfield.txt"),
+        explicit_task_type="coding",
+        bundled_profile="coding-strict",
+        cwd=REPO_ROOT,
+    )
+    format_reference = (
+        REPO_ROOT / "skill" / "asking-until-100" / "references" / "coding-report-format.md"
+    ).read_text(encoding="utf-8")
+    build_golden = _read_example("golden/build-pipeline-report.txt")
+
+    assert "Provisional Project Structure" in preview
+    assert "Proposed Project Structure" not in preview
+    assert "`Provisional Project Structure`" in format_reference
+    assert "Proposed Project Structure" not in format_reference
+    assert "Provisional Project Structure" in build_golden
+    assert "Proposed Project Structure" not in build_golden
+
+
 def test_project_structure_inference_covers_supported_archetypes() -> None:
     assert infer_template("Scaffold a monorepo with web and api apps.") == "monorepo"
     assert infer_template("Build a CLI for deployments.") == "cli-tool"
     assert infer_template("Create a backend API for invoices.") == "api-service"
     assert infer_template("Create a full stack dashboard.") == "full-stack"
     assert infer_template("Build a marketing site.") == "web-app"
+    assert infer_template("Fix the failing CI pipeline.", task_type="build") == "delivery-pipeline"
+
+
+def test_unknown_bundled_profile_fails_fast() -> None:
+    with pytest.raises(ValueError, match="unknown bundled profile 'missing-profile'"):
+        load_effective_profile(bundled_profile="missing-profile", cwd=REPO_ROOT)
+
+    with pytest.raises(ValueError, match="bundled profile path 'profiles/missing.yaml' does not exist"):
+        load_effective_profile(bundled_profile="profiles/missing.yaml", cwd=REPO_ROOT)
 
 
 def test_invalid_config_examples_fail_for_unknown_task_and_dimension() -> None:
