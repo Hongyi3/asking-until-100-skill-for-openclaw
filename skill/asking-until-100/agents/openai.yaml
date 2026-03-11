@@ -1,0 +1,7 @@
+interface:
+  display_name: "Asking Until 100%"
+  short_description: "Ask better questions before coding or building"
+  default_prompt: "Use $asking-until-100 to clarify this coding or project-build task before acting."
+
+policy:
+  allow_implicit_invocation: false
