@@ -1,0 +1,1 @@
+Scaffold a production-ready monorepo for a B2B SaaS web app with a React frontend, a FastAPI backend, and a background worker.

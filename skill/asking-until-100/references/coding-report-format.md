@@ -1,13 +1,13 @@
 # Coding Report Format
 
-For highest-rigor coding and project-build tasks, emit sections in this order:
+For highest-rigor coding and project-build tasks, begin with a provisional ASCII project structure
+under `Proposed Project Structure` and then emit sections in this order:
 
-1. `Proposed Project Structure`
-2. `Working Hypothesis`
-3. `Architecture Questions`
-4. `Product Questions`
-5. `Constraint Questions`
-6. `Decision-Critical Unknowns`
+1. `Working Hypothesis`
+2. `Architecture Questions`
+3. `Product Questions`
+4. `Constraint Questions`
+5. `Decision-Critical Unknowns`
 
 ## Project structure rules
 

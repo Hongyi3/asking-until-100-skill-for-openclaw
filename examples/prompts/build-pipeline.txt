@@ -1,0 +1,1 @@
+Set up CI/CD for our existing Python service that already uses Poetry and deploys to Fly.io with GitHub Actions. We need logs and rollback support.

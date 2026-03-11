@@ -9,6 +9,8 @@ Look for config in this order:
 3. a bundled profile from `assets/`
 4. built-in defaults
 
+Repo-local and explicit files may be partial overrides. Bundled profiles should remain complete.
+
 ## Core fields
 
 ```yaml
@@ -28,12 +30,14 @@ task_overrides:
   coding:
     rigor: high
     report_trigger: true
-    required_dimensions: [goal, repo_state, environment, interfaces, constraints, success_criteria]
+    required_dimensions: [goal, repo_state, architecture, product_behavior, environment, interfaces, constraints, success_criteria]
 ```
 
 ## Notes
 
 - `model_assumptions` are tuning assumptions, not enforced runtime settings.
 - `thought_provoking_ratio` should stay between `0.0` and `1.0`.
+- Canonical task types are `coding`, `build`, `architecture`, `debugging`, `discovery`, and `general`.
+- Canonical readiness dimensions are `goal`, `success_criteria`, `repo_state`, `architecture`, `product_behavior`, `environment`, `interfaces`, `constraints`, `runtime`, `package_manager`, `deploy_target`, `ci_provider`, `rollback`, `logs`, `evidence`, `boundaries`, `dependencies`, `tradeoffs`, `data_flow`, `scale`, `secrets`, and `timeline`.
 - `required_dimensions` define what must be clarified before claiming strong readiness for that task.
 - `report_trigger` means the task may escalate into the structured report format.

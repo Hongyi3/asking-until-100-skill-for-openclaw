@@ -1,0 +1,8 @@
+behavior:
+  max_initial_questions: 2
+task_overrides:
+  coding:
+    required_dimensions:
+      - goal
+      - constraints
+      - success_criteria

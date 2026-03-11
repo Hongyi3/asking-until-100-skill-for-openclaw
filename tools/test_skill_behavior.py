@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIR = REPO_ROOT / "skill" / "asking-until-100" / "scripts"
+EXAMPLES_DIR = REPO_ROOT / "examples"
+
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from planner import assess_prompt
+from planner import load_effective_profile
+from planner import load_yaml_mapping
+from planner import render_preview_text
+from planner import validate_profile_data
+from render_project_structure import infer_template
+
+
+def _read_example(path: str) -> str:
+    return (EXAMPLES_DIR / path).read_text(encoding="utf-8").strip()
+
+
+def test_profile_loading_precedence_prefers_explicit_then_repo_local_then_bundled(tmp_path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    repo_profile = repo_dir / ".asking-until-100.yaml"
+    repo_profile.write_text(
+        _read_example("configs/repo-local-override.yaml") + "\n",
+        encoding="utf-8",
+    )
+
+    resolution = load_effective_profile(
+        explicit_override=EXAMPLES_DIR / "configs" / "explicit-override.yaml",
+        bundled_profile="balanced",
+        cwd=repo_dir,
+    )
+
+    assert resolution.sources == (
+        "defaults",
+        "bundled:balanced.yaml",
+        "repo-local:.asking-until-100.yaml",
+        "explicit:explicit-override.yaml",
+    )
+    assert resolution.profile["behavior"]["target_readiness"] == 90
+    assert resolution.profile["behavior"]["default_rigor"] == "high"
+    assert resolution.profile["behavior"]["max_initial_questions"] == 2
+    assert resolution.profile["task_overrides"]["coding"]["rigor"] == "highest"
+    assert resolution.profile["task_overrides"]["coding"]["required_dimensions"] == [
+        "goal",
+        "constraints",
+        "success_criteria",
+    ]
+
+
+def test_mode_selection_uses_missing_dimensions_not_just_task_keywords() -> None:
+    profile = load_effective_profile(bundled_profile="default-profile", cwd=REPO_ROOT).profile
+
+    sparse = assess_prompt(
+        "Scaffold a production-ready full-stack app.",
+        profile,
+        explicit_task_type="coding",
+    )
+    detailed = assess_prompt(
+        (
+            "Implement a backend API in this existing repo for users to export data. "
+            "Target production Python 3.12, keep the current API contract, preserve "
+            "maintainability, and call it done when tests pass."
+        ),
+        profile,
+        explicit_task_type="coding",
+    )
+
+    assert sparse.mode == "report"
+    assert detailed.mode == "deep"
+    assert len(sparse.missing_dimensions) > len(detailed.missing_dimensions)
+    assert detailed.missing_dimensions == ()
+
+
+def test_report_output_keeps_structure_before_required_sections() -> None:
+    preview = render_preview_text(
+        _read_example("prompts/coding-greenfield.txt"),
+        explicit_task_type="coding",
+        bundled_profile="coding-strict",
+        cwd=REPO_ROOT,
+    )
+
+    ordered_markers = [
+        "Provisional Project Structure",
+        "Working Hypothesis",
+        "Architecture Questions",
+        "Product Questions",
+        "Constraint Questions",
+        "Decision-Critical Unknowns",
+    ]
+    marker_positions = [preview.index(marker) for marker in ordered_markers]
+
+    assert marker_positions == sorted(marker_positions)
+    assert "workspace/" in preview
+    assert "apps/" in preview
+    assert "packages/" in preview
+
+
+def test_project_structure_inference_covers_supported_archetypes() -> None:
+    assert infer_template("Scaffold a monorepo with web and api apps.") == "monorepo"
+    assert infer_template("Build a CLI for deployments.") == "cli-tool"
+    assert infer_template("Create a backend API for invoices.") == "api-service"
+    assert infer_template("Create a full stack dashboard.") == "full-stack"
+    assert infer_template("Build a marketing site.") == "web-app"
+
+
+def test_invalid_config_examples_fail_for_unknown_task_and_dimension() -> None:
+    invalid_task = load_yaml_mapping(EXAMPLES_DIR / "configs" / "invalid-task.yaml")
+    invalid_dimension = load_yaml_mapping(EXAMPLES_DIR / "configs" / "invalid-dimension.yaml")
+
+    task_errors = validate_profile_data(
+        invalid_task,
+        EXAMPLES_DIR / "configs" / "invalid-task.yaml",
+        allow_partial=False,
+    )
+    dimension_errors = validate_profile_data(
+        invalid_dimension,
+        EXAMPLES_DIR / "configs" / "invalid-dimension.yaml",
+        allow_partial=False,
+    )
+
+    assert any("task override 'qa' is invalid" in error for error in task_errors)
+    assert any("made_up_dimension" in error for error in dimension_errors)
+
+
+def test_example_preview_golden_outputs_match() -> None:
+    coding_preview = render_preview_text(
+        _read_example("prompts/coding-greenfield.txt"),
+        explicit_task_type="coding",
+        bundled_profile="coding-strict",
+        cwd=REPO_ROOT,
+    )
+    build_preview = render_preview_text(
+        _read_example("prompts/build-pipeline.txt"),
+        explicit_task_type="build",
+        bundled_profile="default-profile",
+        cwd=REPO_ROOT,
+    )
+
+    assert coding_preview == _read_example("golden/coding-report.txt")
+    assert build_preview == _read_example("golden/build-guided.txt")

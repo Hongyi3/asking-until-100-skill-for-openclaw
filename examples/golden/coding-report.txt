@@ -1,0 +1,62 @@
+Task type: coding
+Mode: report
+Rigor: highest
+Readiness: 67/100
+Profile sources: defaults -> bundled:coding-strict.yaml
+Required dimensions: goal, repo_state, architecture, product_behavior, environment, interfaces, constraints, timeline, success_criteria
+Missing dimensions: product_behavior, constraints, timeline
+
+Provisional Project Structure
+workspace/
+  apps/
+    web/
+    api/
+    worker/
+  packages/
+    ui/
+    config/
+    shared/
+  tooling/
+  package.json
+
+Working Hypothesis
+- The safest starting point is a repo-local implementation increment until the missing details justify a new boundary or broader scope. The biggest remaining unknowns are product_behavior, constraints, timeline.
+
+Architecture Questions
+- No critical gaps detected in this section from the prompt alone.
+
+Product Questions
+- Which user-facing behavior needs to work first?
+  Why this matters: Behavioral scope affects data shape, edge cases, and testing depth.
+  Working hypothesis: One primary flow is probably enough for the first pass unless you need a broader MVP.
+  Suggested answers:
+  - single happy path
+  - a few core workflows
+  - full parity with an existing spec
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Constraint Questions
+- Which constraints are non-negotiable?
+  Why this matters: Hard constraints often matter more than the nominal feature request.
+  Working hypothesis: Delivery speed, compatibility, and maintainability are the likely tradeoffs unless you call out something stricter.
+  Suggested answers:
+  - ship quickly
+  - preserve existing stack
+  - performance/security first
+  - other
+  Free-form: provide your own answer if none of the options fit.
+- What timeline pressure should change the depth of the solution?
+  Why this matters: Timeline changes whether the right move is a robust foundation or a narrower reversible cut.
+  Working hypothesis: A staged delivery is likely safer unless you truly need one-shot completeness.
+  Suggested answers:
+  - today/urgent
+  - this sprint
+  - can invest in foundation work
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Decision-Critical Unknowns
+- product_behavior: Behavior scope is unclear, so it is easy to overbuild or miss the intended flow.
+- constraints: Unstated constraints can dominate all other design choices.
+- timeline: Delivery pressure may require a narrower or more reversible approach.

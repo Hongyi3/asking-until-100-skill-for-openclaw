@@ -1,0 +1,61 @@
+Task type: build
+Mode: report
+Rigor: highest
+Readiness: 75/100
+Profile sources: defaults -> bundled:discovery-max.yaml
+Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, secrets, timeline, success_criteria
+Missing dimensions: constraints, secrets, timeline
+
+Provisional Project Structure
+service/
+  src/
+    app.py
+    routes/
+    domain/
+    integrations/
+  tests/
+  pyproject.toml
+  README.md
+
+Working Hypothesis
+- The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints, secrets, timeline.
+
+Architecture Questions
+- No critical gaps detected in this section from the prompt alone.
+
+Product Questions
+- No critical gaps detected in this section from the prompt alone.
+
+Constraint Questions
+- Which constraints are non-negotiable?
+  Why this matters: Hard constraints often matter more than the nominal feature request.
+  Working hypothesis: Delivery speed, compatibility, and maintainability are the likely tradeoffs unless you call out something stricter.
+  Suggested answers:
+  - ship quickly
+  - preserve existing stack
+  - performance/security first
+  - other
+  Free-form: provide your own answer if none of the options fit.
+- Which secret or configuration boundaries matter here?
+  Why this matters: Credential handling changes local setup, CI, and deployment design.
+  Working hypothesis: Existing secret management should be reused unless you need a new provisioning path.
+  Suggested answers:
+  - reuse existing secrets flow
+  - introduce a new secret source
+  - local only for now
+  - other
+  Free-form: provide your own answer if none of the options fit.
+- What timeline pressure should change the depth of the solution?
+  Why this matters: Timeline changes whether the right move is a robust foundation or a narrower reversible cut.
+  Working hypothesis: A staged delivery is likely safer unless you truly need one-shot completeness.
+  Suggested answers:
+  - today/urgent
+  - this sprint
+  - can invest in foundation work
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Decision-Critical Unknowns
+- constraints: Unstated constraints can dominate all other design choices.
+- secrets: Credential handling may impose integration or deployment constraints.
+- timeline: Delivery pressure may require a narrower or more reversible approach.

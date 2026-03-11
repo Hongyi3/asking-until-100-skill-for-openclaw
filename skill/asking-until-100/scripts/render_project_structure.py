@@ -61,9 +61,13 @@ def infer_template(prompt: str) -> str:
     lowered = prompt.lower()
     if "monorepo" in lowered:
         return "monorepo"
+    if ("frontend" in lowered or "web" in lowered) and ("api" in lowered or "backend" in lowered):
+        return "full-stack"
+    if "worker" in lowered and ("web" in lowered or "api" in lowered):
+        return "monorepo"
     if "cli" in lowered:
         return "cli-tool"
-    if "api" in lowered or "backend" in lowered:
+    if "api" in lowered or "backend" in lowered or "service" in lowered:
         return "api-service"
     if "full-stack" in lowered or "full stack" in lowered:
         return "full-stack"

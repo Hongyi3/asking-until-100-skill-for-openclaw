@@ -13,13 +13,13 @@ wrong. Treat "100" as target readiness to proceed, not literal certainty.
 ## Workflow
 
 1. Check for explicit user instructions and repo-local config such as `.asking-until-100.yaml`.
-2. Classify the task as coding, project-build, architecture, debugging, or general discovery.
-3. Estimate readiness using the rubric in `references/protocol.md`.
+2. Classify the task as `coding`, `build`, `architecture`, `debugging`, `discovery`, or `general`.
+3. Estimate readiness using the configured required dimensions from `references/protocol.md`.
 4. Choose a questioning mode:
    - `fast` for low ambiguity
    - `guided` for moderate ambiguity
    - `deep` for higher ambiguity or requested rigor
-   - `report` for highest-rigor coding and project-build tasks
+   - `report` for the highest-rigor coding and project-build tasks when decision-critical dimensions are still missing
 5. Ask the highest-value questions before taking action.
 6. If proceeding with unresolved gaps, state the working assumptions explicitly.
 
@@ -32,8 +32,9 @@ wrong. Treat "100" as target readiness to proceed, not literal certainty.
 
 ## Highest-Rigor Coding Report
 
-For highest-rigor coding or project-build tasks, start with a proposed project structure before the
-questions. Then ask about architecture, product behavior, constraints, and blocking unknowns.
+For highest-rigor coding or project-build tasks, start with a provisional project structure before
+the questions. Then ask in this order: working hypothesis, architecture, product behavior,
+constraints, and decision-critical unknowns.
 
 See `references/coding-report-format.md` for the required section order and `scripts/render_project_structure.py`
 for deterministic structure templates.

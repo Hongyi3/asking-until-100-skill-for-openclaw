@@ -1,0 +1,24 @@
+Task type: build
+Mode: guided
+Rigor: high
+Readiness: 90/100
+Profile sources: defaults -> bundled:default-profile.yaml
+Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, success_criteria
+Missing dimensions: constraints
+
+Working Hypothesis
+- The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints.
+
+Constraint Questions
+- Which constraints are non-negotiable?
+  Why this matters: Hard constraints often matter more than the nominal feature request.
+  Working hypothesis: Delivery speed, compatibility, and maintainability are the likely tradeoffs unless you call out something stricter.
+  Suggested answers:
+  - ship quickly
+  - preserve existing stack
+  - performance/security first
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Decision-Critical Unknowns
+- constraints: Unstated constraints can dominate all other design choices.

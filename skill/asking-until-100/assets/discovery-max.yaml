@@ -18,39 +18,67 @@ task_overrides:
       - goal
       - repo_state
       - architecture
-      - product
+      - product_behavior
       - environment
       - interfaces
       - constraints
+      - scale
+      - timeline
       - success_criteria
   build:
     rigor: highest
     report_trigger: true
     required_dimensions:
-      - stack
+      - goal
+      - repo_state
       - runtime
       - package_manager
       - deploy_target
       - ci_provider
-      - secrets
-      - logs
+      - constraints
       - rollback
+      - logs
+      - secrets
+      - timeline
+      - success_criteria
   architecture:
     rigor: highest
-    report_trigger: true
+    report_trigger: false
     required_dimensions:
-      - domain
+      - goal
       - boundaries
-      - data_flow
       - dependencies
+      - data_flow
       - tradeoffs
       - constraints
       - scale
+      - success_criteria
+  debugging:
+    rigor: highest
+    report_trigger: false
+    required_dimensions:
+      - goal
+      - repo_state
+      - environment
+      - runtime
+      - evidence
+      - logs
+      - constraints
+      - success_criteria
+  discovery:
+    rigor: highest
+    report_trigger: false
+    required_dimensions:
+      - goal
+      - repo_state
+      - product_behavior
+      - interfaces
+      - constraints
+      - success_criteria
   general:
     rigor: high
     report_trigger: false
     required_dimensions:
       - goal
-      - context
       - constraints
       - success_criteria

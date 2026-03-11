@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Show the effective profile after merging the default profile with an override.
+Explain the effective profile after applying precedence rules.
 """
 
 from __future__ import annotations
@@ -8,35 +8,34 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import yaml
-
-
-def deep_merge(base: dict, override: dict) -> dict:
-    merged = dict(base)
-    for key, value in override.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = deep_merge(merged[key], value)
-        else:
-            merged[key] = value
-    return merged
-
-
-def load_yaml(path: Path) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+from planner import render_profile_explanation
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Explain profile merging.")
+    parser = argparse.ArgumentParser(description="Explain effective profile discovery and merging.")
     parser.add_argument(
-        "--base",
-        default=str(Path(__file__).resolve().parents[1] / "assets" / "default-profile.yaml"),
-        help="Base profile path",
+        "--profile",
+        help="Explicit override profile path. This wins over repo-local config.",
     )
-    parser.add_argument("--override", required=True, help="Override profile path")
+    parser.add_argument(
+        "--bundled-profile",
+        default="default-profile",
+        help="Bundled profile name or path to use beneath repo-local and explicit overrides.",
+    )
+    parser.add_argument(
+        "--cwd",
+        default=str(Path.cwd()),
+        help="Directory used for repo-local .asking-until-100.yaml discovery.",
+    )
     args = parser.parse_args()
 
-    merged = deep_merge(load_yaml(Path(args.base)), load_yaml(Path(args.override)))
-    print(yaml.safe_dump(merged, sort_keys=False))
+    explicit_override = Path(args.profile).resolve() if args.profile else None
+    output = render_profile_explanation(
+        explicit_override=explicit_override,
+        bundled_profile=args.bundled_profile,
+        cwd=Path(args.cwd).resolve(),
+    )
+    print(output)
     return 0
 
 

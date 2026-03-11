@@ -1,0 +1,6 @@
+behavior:
+  default_rigor: high
+  max_initial_questions: 1
+task_overrides:
+  coding:
+    rigor: highest
