@@ -1,0 +1,43 @@
+version: 1
+model_assumptions:
+  family: gpt-5.4
+  reasoning_effort: xhigh
+behavior:
+  target_readiness: 90
+  default_rigor: medium
+  max_initial_questions: 3
+  max_follow_up_questions: 2
+  include_answer_options: true
+  thought_provoking_ratio: 0.20
+  report_for_high_rigor_coding: true
+task_overrides:
+  coding:
+    rigor: high
+    report_trigger: true
+    required_dimensions:
+      - goal
+      - repo_state
+      - environment
+      - constraints
+      - success_criteria
+  build:
+    rigor: high
+    report_trigger: true
+    required_dimensions:
+      - runtime
+      - package_manager
+      - deploy_target
+      - logs
+  architecture:
+    rigor: high
+    report_trigger: true
+    required_dimensions:
+      - boundaries
+      - dependencies
+      - tradeoffs
+  general:
+    rigor: medium
+    report_trigger: false
+    required_dimensions:
+      - goal
+      - constraints

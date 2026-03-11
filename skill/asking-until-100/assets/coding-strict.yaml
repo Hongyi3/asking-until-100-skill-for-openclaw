@@ -1,0 +1,44 @@
+version: 1
+model_assumptions:
+  family: gpt-5.4
+  reasoning_effort: xhigh
+behavior:
+  target_readiness: 100
+  default_rigor: high
+  max_initial_questions: 5
+  max_follow_up_questions: 3
+  include_answer_options: true
+  thought_provoking_ratio: 0.30
+  report_for_high_rigor_coding: true
+task_overrides:
+  coding:
+    rigor: highest
+    report_trigger: true
+    required_dimensions:
+      - goal
+      - repo_state
+      - architecture
+      - environment
+      - interfaces
+      - constraints
+      - success_criteria
+  build:
+    rigor: high
+    report_trigger: true
+    required_dimensions:
+      - stack
+      - runtime
+      - package_manager
+      - deploy_target
+      - ci_provider
+      - rollback
+  architecture:
+    rigor: highest
+    report_trigger: true
+    required_dimensions:
+      - domain
+      - boundaries
+      - data_flow
+      - dependencies
+      - tradeoffs
+      - constraints
