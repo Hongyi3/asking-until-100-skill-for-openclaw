@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from render_project_structure import infer_template, render_structure
+from render_project_structure import infer_template, is_build_task_prompt, render_structure
 
 CONFIG_FILENAME = ".asking-until-100.yaml"
 DEFAULT_BUNDLED_PROFILE = "default-profile"
@@ -891,6 +891,8 @@ def infer_task_type(prompt: str, explicit_task_type: str | None = None) -> str:
         )
         for task_type, signals in TASK_SIGNAL_WEIGHTS.items()
     }
+    if is_build_task_prompt(prompt):
+        scores["build"] += 4
     best_score = max(scores.values(), default=0)
     if best_score == 0:
         return "general"

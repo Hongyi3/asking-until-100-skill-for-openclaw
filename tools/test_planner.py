@@ -127,6 +127,25 @@ def test_report_sections_are_ordered_and_include_structure() -> None:
     assert "workspace/" in actual
 
 
+def test_generic_build_report_keeps_structure_before_working_hypothesis() -> None:
+    actual = render_preview_text("build failure", bundled_profile="discovery-max", cwd=ROOT)
+
+    headings = [
+        "Provisional Project Structure",
+        "Working Hypothesis",
+        "Architecture Questions",
+        "Product Questions",
+        "Constraint Questions",
+        "Decision-Critical Unknowns",
+    ]
+    positions = [actual.index(heading) for heading in headings]
+
+    assert positions == sorted(positions)
+    assert "repo/" in actual
+    assert "ci/" in actual
+    assert "pyproject.toml" not in actual
+
+
 def test_structure_inference_prefers_monorepo_for_multi_app_prompt() -> None:
     prompt = _read_example("prompts/coding-greenfield.txt").strip()
     assert infer_template(prompt) == "monorepo"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from planner import infer_task_type
 from planner import render_preview_text
 from planner import validate_profile_data
 from render_project_structure import infer_template
+from render_project_structure import render_structure
 
 
 def _read_example(path: str) -> str:
@@ -100,6 +102,17 @@ def test_build_task_inference_beats_generic_debugging_cues() -> None:
     assert "service/\n  src/" not in preview
 
 
+@pytest.mark.parametrize("prompt", ["failing build", "build failure", "failed build"])
+def test_build_failure_noun_prompts_infer_build(prompt: str) -> None:
+    profile = load_effective_profile(bundled_profile="default-profile", cwd=REPO_ROOT).profile
+
+    result = assess_prompt(prompt, profile)
+
+    assert result.task_type == "build"
+    assert result.mode == "report"
+    assert result.structure_template == "delivery-pipeline"
+
+
 @pytest.mark.parametrize("prompt", ["decision", "specific"])
 def test_boundary_aware_task_inference_avoids_ci_false_positives(prompt: str) -> None:
     assert infer_task_type(prompt) == "general"
@@ -157,6 +170,35 @@ def test_project_structure_inference_covers_supported_archetypes() -> None:
     assert infer_template("Create a full stack dashboard.") == "full-stack"
     assert infer_template("Build a marketing site.") == "web-app"
     assert infer_template("Fix the failing CI pipeline.", task_type="build") == "delivery-pipeline"
+
+
+@pytest.mark.parametrize(
+    ("prompt", "expected_template"),
+    [
+        ("Build a marketing site.", "web-app"),
+        ("Build a CLI tool.", "cli-tool"),
+        ("Build a backend API for invoices.", "api-service"),
+    ],
+)
+def test_build_creation_prompts_stay_coding(prompt: str, expected_template: str) -> None:
+    profile = load_effective_profile(bundled_profile="default-profile", cwd=REPO_ROOT).profile
+
+    result = assess_prompt(prompt, profile)
+
+    assert infer_task_type(prompt) == "coding"
+    assert result.task_type == "coding"
+    assert infer_template(prompt) == expected_template
+
+
+def test_render_project_structure_cli_infers_build_tree_for_raw_build_prompts() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT_DIR / "render_project_structure.py"), "build failure"],
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+
+    assert result.stdout.strip() == render_structure("delivery-pipeline")
 
 
 def test_unknown_bundled_profile_fails_fast() -> None:

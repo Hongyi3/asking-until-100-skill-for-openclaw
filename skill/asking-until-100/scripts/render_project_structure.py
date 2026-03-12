@@ -80,6 +80,30 @@ TEMPLATES = {
 }
 
 TERM_SEPARATOR_PATTERN = r"[\s./_-]+"
+BUILD_CONTEXT_TERMS = (
+    "github actions",
+    "ci/cd",
+    "ci",
+    "cd",
+    "pipeline",
+    "build pipeline",
+    "build system",
+    "build tooling",
+    "build output",
+    "build logs",
+    "rollback",
+)
+BUILD_CREATION_PATTERN = re.compile(
+    r"\bbuild(?:\s+(?:a|an|the|my|our|new|another))?\s+"
+    r"(?:marketing\s+site|landing\s+page|website|site|app|dashboard|frontend|backend|"
+    r"api|service|worker|cli(?:\s+tool)?|tool|library|package|sdk)\b"
+)
+BUILD_FAILURE_PATTERNS = (
+    re.compile(r"\bfailing(?:\s+\w+){0,2}\s+builds?\b"),
+    re.compile(r"\bfailed(?:\s+\w+){0,2}\s+builds?\b"),
+    re.compile(r"\bbroken(?:\s+\w+){0,2}\s+builds?\b"),
+    re.compile(r"\bbuild(?:\s+\w+){0,2}\s+failure(?:s)?\b"),
+)
 
 
 def _matches_term(prompt: str, term: str) -> bool:
@@ -90,19 +114,32 @@ def _matches_term(prompt: str, term: str) -> bool:
     return re.search(pattern, prompt.lower()) is not None
 
 
-def _infer_build_template(prompt: str) -> str | None:
+def _looks_like_build_creation_prompt(prompt: str) -> bool:
+    return BUILD_CREATION_PATTERN.search(prompt.lower()) is not None
+
+
+def _matches_build_failure(prompt: str) -> bool:
+    lowered = prompt.lower()
+    return any(pattern.search(lowered) is not None for pattern in BUILD_FAILURE_PATTERNS)
+
+
+def is_build_task_prompt(prompt: str) -> bool:
+    lowered = prompt.lower()
+    if _looks_like_build_creation_prompt(lowered):
+        return False
+    if _matches_build_failure(lowered):
+        return True
+    return any(_matches_term(lowered, term) for term in BUILD_CONTEXT_TERMS)
+
+
+def _infer_build_template(prompt: str) -> str:
     if _matches_term(prompt, "github actions"):
         return "github-actions-pipeline"
-    if any(
-        _matches_term(prompt, term)
-        for term in ("ci/cd", "ci", "pipeline", "release", "deploy", "deployment", "rollback")
-    ):
-        return "delivery-pipeline"
-    return None
+    return "delivery-pipeline"
 
 
 def infer_template(prompt: str, task_type: str | None = None) -> str | None:
-    if task_type == "build":
+    if task_type == "build" or (task_type is None and is_build_task_prompt(prompt)):
         return _infer_build_template(prompt)
 
     lowered = prompt.lower()
