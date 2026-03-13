@@ -13,13 +13,21 @@ under `Provisional Project Structure` and then emit sections in this order:
 
 - Use an ASCII tree.
 - Keep the tree plausible and minimal.
-- Treat the structure as a proposal to validate, not a decision already made.
-- Prefer common archetypes such as `full-stack`, `api-service`, `web-app`, `cli-tool`, and
-  `monorepo`.
+- Treat the structure as a proposal to validate, not a final decision.
+- Prefer `repo_plus_prompt` when an existing repo clearly looks relevant.
+- Fall back to prompt-only archetypes for greenfield or weak-signal cases.
+
+## Working hypothesis rules
+
+The `Working Hypothesis` block must include:
+
+- the working hypothesis itself
+- execution gate summary
+- blocking dimensions
+- repo signal summary when repo inspection materially shaped the report
 
 ## Question rules
 
-- Ask the architecture questions first because they change the shape of the implementation.
+- Ask architecture questions first because they change the implementation shape.
 - Ask product questions next so the user can correct scope or behavior early.
-- Ask constraint questions after that to flush out performance, delivery, security, and time-boxing
-  issues.
+- Ask constraint questions after that to surface delivery, security, rollback, and timeline risks.

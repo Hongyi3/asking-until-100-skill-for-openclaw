@@ -10,21 +10,23 @@ When the mode is `deep` or `report`, prefer questions in this shape:
 4. `Suggested answers`
 5. `Free-form`
 
-## Pattern types
+## Quality rules
 
-- Structural: identify boundaries, components, folders, services, and ownership
-- Directional: choose between solution paths or sequencing options
-- Constraint-testing: expose budget, performance, compliance, deployment, and timeline limits
-- Thought-provoking: surface tradeoffs or hidden product assumptions without becoming theatrical
+- Every question should change the implementation path, validation plan, or sequencing.
+- Prefer structural, directional, and decision-shaping questions over generic filler.
+- Ask at most one clearly thought-provoking question per round.
+- Suggested answers should be plausible, not exhaustive, and should make it easier for the user to
+  react quickly.
 
 ## Suggested answer options
 
-- Offer 2-4 plausible options when it helps the user react quickly.
-- Do not make the options exhaustive.
+- Offer `2-4` plausible options when it helps.
 - Always leave a free-form answer path.
+- Use options to surface likely directions, not to lock the user into a false choice.
 
 ## Anti-patterns
 
 - asking for information that can be inspected directly from the repo
+- asking duplicate questions across sections
 - asking generic filler questions that do not alter implementation choices
 - pretending a proposal is final when it is only a working hypothesis

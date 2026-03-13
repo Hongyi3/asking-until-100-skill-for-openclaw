@@ -1,8 +1,11 @@
 Task type: coding
 Mode: report
 Rigor: highest
+Execution Gate: block
 Readiness: 67/100
 Profile sources: defaults -> bundled:coding-strict.yaml
+Report basis: repo_plus_prompt
+Repo context: not applied
 Required dimensions: goal, repo_state, architecture, product_behavior, environment, interfaces, constraints, timeline, success_criteria
 Missing dimensions: product_behavior, constraints, timeline
 
@@ -21,9 +24,11 @@ workspace/
 
 Working Hypothesis
 - The safest starting point is a repo-local implementation increment until the missing details justify a new boundary or broader scope. The biggest remaining unknowns are product_behavior, constraints, timeline.
+- Execution gate summary: block
+- Blocking dimensions: product_behavior, constraints, timeline
 
 Architecture Questions
-- No critical gaps detected in this section from the prompt alone.
+- No critical gaps remain in this section from the prompt alone.
 
 Product Questions
 - Which user-facing behavior needs to work first?

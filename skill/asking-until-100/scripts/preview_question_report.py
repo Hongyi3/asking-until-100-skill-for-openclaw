@@ -33,9 +33,14 @@ def main() -> int:
         default=str(Path.cwd()),
         help="Directory used for repo-local .asking-until-100.yaml discovery.",
     )
+    parser.add_argument(
+        "--repo-root",
+        help="Directory used for repo inspection when generating repo-aware previews.",
+    )
     args = parser.parse_args()
 
     explicit_override = Path(args.profile).resolve() if args.profile else None
+    repo_root = Path(args.repo_root).resolve() if args.repo_root else None
     try:
         output = render_preview_text(
             args.prompt,
@@ -43,6 +48,7 @@ def main() -> int:
             explicit_override=explicit_override,
             bundled_profile=args.bundled_profile,
             cwd=Path(args.cwd).resolve(),
+            repo_root=repo_root,
         )
     except (OSError, ValueError) as exc:
         parser.exit(2, f"error: {exc}\n")

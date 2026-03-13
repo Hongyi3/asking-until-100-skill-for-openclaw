@@ -3,62 +3,79 @@
 ## Purpose
 
 `asking-until-100` is an OpenClaw skill that raises the quality of clarification before execution.
-It should make the agent more likely to pause, model the missing information, and ask structured
-questions before acting on coding and project-build tasks.
+It is designed to make the agent pause, model what is still missing, and ask structured,
+high-signal questions before acting on coding, project-build, architecture, debugging, and related
+planning tasks.
 
-## Primary use cases
-
-- Coding tasks with ambiguous requirements or incomplete repo context
-- Project scaffolding and greenfield builds
-- Architecture and integration planning
-- Debugging tasks with missing logs, versions, repro steps, or environment details
-- Build, CI, deploy, or packaging tasks where wrong assumptions are expensive
-
-## Desired behavior
+## Core product promise
 
 The skill should:
 
-1. Classify the task type and likely risk profile.
-2. Estimate readiness to proceed using a visible heuristic, not hidden certainty claims.
-3. Ask more questions as uncertainty or requested rigor increases.
-4. Prefer structural, directional, and high-signal questions over generic filler.
-5. Phrase questions with a working hypothesis when useful.
-6. Offer suggested answer options while preserving room for free-form replies.
-7. Escalate high-rigor coding and build tasks into a structured question report.
+1. Classify the task and estimate readiness with a visible heuristic instead of hidden certainty
+   claims.
+2. Increase question depth as uncertainty, rigor, or configured asking intensity increase.
+3. Prefer structural, directional, and decision-shaping questions over generic filler.
+4. Offer suggested answers while preserving a free-form path.
+5. Suppress questions that can be answered directly from the repo.
+6. Escalate high-rigor coding and build work into a structured report when decision-critical gaps
+   remain.
 
-## Highest-rigor coding behavior
+## Public defaults
 
-For the highest-rigor coding and project-build tasks, the skill should produce a question report
-that starts with a provisional project structure and then asks about:
+- Bundled profiles target `gpt-5.4` with `xhigh` reasoning as a tuning assumption only.
+- `report_basis` defaults to `repo_plus_prompt`.
+- Highest-rigor `coding` and `build` tasks default to `Execution Gate: block`.
+- All other tasks default to `Execution Gate: assumptions`.
+- The skill may still proceed with explicit assumptions when the configured gate or question budget
+  allows it.
 
-1. Architecture and boundaries
-2. Product behavior or user-facing requirements
-3. Constraints, risks, and non-functional requirements
-4. Unknowns that block implementation sequencing
+`block` is a protocol behavior, not a host-level permission system.
 
-The project structure is a provisional working hypothesis, not a committed design.
+## High-rigor report contract
+
+For highest-rigor coding and project-build tasks, the skill should emit a report in this order:
+
+1. `Provisional Project Structure`
+2. `Working Hypothesis`
+3. `Architecture Questions`
+4. `Product Questions`
+5. `Constraint Questions`
+6. `Decision-Critical Unknowns`
+
+The `Working Hypothesis` section must include:
+
+- the current working hypothesis
+- execution gate summary
+- blocking dimensions
+- repo signal summary when repo inspection contributed useful context
+
+The provisional structure is a hypothesis to validate, not a committed design.
+
+## Repo-aware behavior
+
+The skill should inspect the current workspace when it appears relevant and use that repo context
+to:
+
+- identify runtime, package manager, CI, deploy, and structural signals
+- avoid asking questions whose answers are already discoverable locally
+- generate a more realistic provisional structure for existing-repo tasks
+
+When repo signals are weak or the task is clearly greenfield, the skill should fall back to prompt
+and template inference instead of forcing the current workspace into the report.
+
+## Scope boundaries
+
+- Keep the installable skill lean and reference-driven.
+- Put public documentation at the repo root or under `docs/`.
+- Put model-facing protocol details in `SKILL.md` and `references/`.
+- Add scripts only when they provide deterministic leverage or reusable structure.
 
 ## OpenClaw constraints
 
-This repo is intentionally designed around how OpenClaw skills actually work:
+This repo is intentionally shaped around how OpenClaw skills work:
 
-- Skill selection is driven primarily by `SKILL.md` frontmatter metadata.
-- The body of `SKILL.md` is guidance, not executable enforcement.
-- References, assets, and scripts are available resources, but they are not automatically loaded.
-- The skill can bias model behavior but cannot hard-enforce a model family, reasoning mode, or
-  exact number of questions.
-- Model assumptions such as `gpt-5.4` with `xhigh` reasoning must be documented as tuning targets,
-  not guaranteed runtime facts.
-
-## Scope boundaries for this repo
-
-- Keep the installable skill lean and reference-driven.
-- Put human-facing GitHub docs at the repo root or under `docs/`.
-- Put model-facing guidance inside `SKILL.md` and `references/`.
-- Add scripts only when they provide deterministic leverage or reusable structure.
-
-## Initial rollout policy
-
-The initial implementation should favor explicit invocation and conservative triggering rather than
-aggressive implicit activation. Over-triggering would make the skill feel intrusive before the
-questioning heuristics are tuned on real usage.
+- Skill routing is driven primarily by `SKILL.md` frontmatter metadata.
+- `SKILL.md` and `references/` guide model behavior but do not hard-enforce it.
+- Scripts and assets are available resources, not automatically executed.
+- The skill can bias model behavior but cannot guarantee literal certainty, exact model family,
+  exact reasoning effort, or a fixed number of questions.

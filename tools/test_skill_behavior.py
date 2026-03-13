@@ -21,6 +21,8 @@ from planner import infer_present_dimensions
 from planner import infer_task_type
 from planner import render_preview_text
 from planner import validate_profile_data
+from planner import validate_bundled_model_assumptions
+import yaml
 from render_project_structure import infer_template
 from render_project_structure import render_structure
 
@@ -97,6 +99,8 @@ def test_build_task_inference_beats_generic_debugging_cues() -> None:
 
     assert result.task_type == "build"
     assert result.mode == "report"
+    assert result.repo_context_applied is True
+    assert result.execution_gate == "assumptions"
     assert result.structure_template == "delivery-pipeline"
     assert "repo/" in preview
     assert "service/\n  src/" not in preview
@@ -110,6 +114,8 @@ def test_build_failure_noun_prompts_infer_build(prompt: str) -> None:
 
     assert result.task_type == "build"
     assert result.mode == "report"
+    assert result.repo_context_applied is False
+    assert result.execution_gate == "assumptions"
     assert result.structure_template == "delivery-pipeline"
 
 
@@ -141,6 +147,8 @@ def test_report_output_keeps_structure_before_required_sections() -> None:
     assert "workspace/" in preview
     assert "apps/" in preview
     assert "packages/" in preview
+    assert "Execution Gate: block" in preview
+    assert "Repo context: not applied" in preview
 
 
 def test_contract_heading_is_consistently_provisional() -> None:
@@ -172,6 +180,25 @@ def test_project_structure_inference_covers_supported_archetypes() -> None:
     assert infer_template("Fix the failing CI pipeline.", task_type="build") == "delivery-pipeline"
 
 
+def test_repo_dimensions_can_satisfy_existing_repo_questions() -> None:
+    profile = load_effective_profile(bundled_profile="coding-strict", cwd=REPO_ROOT).profile
+    fixture_root = EXAMPLES_DIR / "fixtures" / "python-service"
+
+    result = assess_prompt(
+        "Implement invoice exports in this existing repo without breaking the current API contract.",
+        profile,
+        explicit_task_type="coding",
+        repo_root=fixture_root,
+    )
+
+    assert result.repo_context_applied is True
+    assert "repo_state" in result.present_dimensions
+    assert "architecture" in result.present_dimensions
+    assert "interfaces" in result.present_dimensions
+    assert "repo:detected" in result.repo_signals_summary
+    assert "interfaces" not in result.missing_dimensions
+
+
 @pytest.mark.parametrize(
     ("prompt", "expected_template"),
     [
@@ -201,6 +228,29 @@ def test_render_project_structure_cli_infers_build_tree_for_raw_build_prompts() 
     assert result.stdout.strip() == render_structure("delivery-pipeline")
 
 
+def test_preview_cli_accepts_repo_root() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_DIR / "preview_question_report.py"),
+            "Implement invoice exports in this existing repo without breaking the current API contract.",
+            "--bundled-profile",
+            "coding-strict",
+            "--cwd",
+            str(REPO_ROOT),
+            "--repo-root",
+            str(EXAMPLES_DIR / "fixtures" / "python-service"),
+        ],
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+
+    assert "Repo context: applied" in result.stdout
+    assert "Repo scan root:" in result.stdout
+    assert "service/" in result.stdout
+
+
 def test_unknown_bundled_profile_fails_fast() -> None:
     with pytest.raises(ValueError, match="unknown bundled profile 'missing-profile'"):
         load_effective_profile(bundled_profile="missing-profile", cwd=REPO_ROOT)
@@ -226,6 +276,26 @@ def test_invalid_config_examples_fail_for_unknown_task_and_dimension() -> None:
 
     assert any("task override 'qa' is invalid" in error for error in task_errors)
     assert any("made_up_dimension" in error for error in dimension_errors)
+
+
+def test_bundled_profiles_keep_pinned_model_assumptions() -> None:
+    for bundled in ("default-profile", "balanced", "coding-strict", "discovery-max"):
+        data = load_yaml_mapping(
+            REPO_ROOT / "skill" / "asking-until-100" / "assets" / f"{bundled}.yaml"
+        )
+        assert validate_bundled_model_assumptions(data, bundled) == []
+
+
+def test_agents_metadata_matches_repo_aware_skill_contract() -> None:
+    skill_text = (REPO_ROOT / "skill" / "asking-until-100" / "SKILL.md").read_text(encoding="utf-8")
+    metadata = yaml.safe_load(
+        (REPO_ROOT / "skill" / "asking-until-100" / "agents" / "openai.yaml").read_text(encoding="utf-8")
+    )
+
+    interface = metadata["interface"]
+    assert "Repo-aware" in skill_text or "repo-aware" in skill_text
+    assert "repo-aware" in interface["short_description"].lower()
+    assert "before acting" in interface["default_prompt"].lower()
 
 
 def test_example_preview_golden_outputs_match() -> None:

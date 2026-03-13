@@ -26,6 +26,22 @@ def test_invalid_dimension_name_fails_validation() -> None:
     assert any("uses invalid dimension" in error for error in errors)
 
 
+def test_invalid_execution_gate_fails_validation() -> None:
+    errors = validate_profile(
+        EXAMPLES_DIR / "configs" / "invalid-execution-gate.yaml",
+        allow_partial=True,
+    )
+    assert any("execution_gate must be one of" in error for error in errors)
+
+
+def test_invalid_report_basis_fails_validation() -> None:
+    errors = validate_profile(
+        EXAMPLES_DIR / "configs" / "invalid-report-basis.yaml",
+        allow_partial=True,
+    )
+    assert any("report_basis must be one of" in error for error in errors)
+
+
 def test_malformed_yaml_is_reported_as_validation_error(tmp_path: Path) -> None:
     malformed = tmp_path / "malformed.yaml"
     malformed.write_text("version: 1\nbehavior: [\n", encoding="utf-8")

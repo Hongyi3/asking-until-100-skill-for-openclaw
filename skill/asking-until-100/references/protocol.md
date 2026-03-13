@@ -3,14 +3,15 @@
 ## Purpose
 
 Use a visible readiness heuristic instead of claiming hidden certainty. The goal is to decide when
-to ask more questions and when to proceed with explicit assumptions.
+to ask more questions, when to block execution, and when to proceed with explicit assumptions.
 
 ## Inputs
 
-- The current user request
-- Explicit rigor instructions from the user
-- Repo-local config such as `.asking-until-100.yaml`
-- Task-specific overrides from the selected profile
+- the current user request
+- explicit rigor instructions from the user
+- repo-local config such as `.asking-until-100.yaml`
+- task-specific overrides from the selected profile
+- repo context discovered from the current workspace when it looks relevant
 
 ## Canonical readiness dimensions
 
@@ -27,21 +28,34 @@ Check these dimensions before acting:
 
 - `fast`: low uncertainty, low rigor, low consequence
 - `guided`: moderate ambiguity or one important missing dimension
-- `deep`: multiple missing dimensions or explicit user request for more rigor
-- `report`: highest-rigor coding or project-build work where required dimensions are still missing and structure matters
+- `deep`: multiple missing dimensions or explicit high-rigor intent
+- `report`: highest-rigor coding or build work where structure and sequencing are still decision
+  critical
 
-## Escalation rules
+## Repo-aware rules
 
-- Raise the mode when more high-weight dimensions are missing.
-- Raise the mode when the configured target readiness remains unmet after evaluating the prompt.
-- Prefer `report` for highest-rigor coding or build tasks where repo state, interfaces, product scope,
-  deployment context, or other decision-critical dimensions are still unclear.
+- Inspect the repo before asking about facts that are likely discoverable locally.
+- Count repo-derived runtime, package manager, CI, deploy, and structural signals toward readiness.
+- When repo signals are weak or the task is clearly greenfield, fall back to prompt-only inference.
+
+## Execution gates
+
+- `block`: stay in clarification/planning mode until the blocking dimensions are answered.
+- `assumptions`: proceed only with explicit assumptions when the question budget or user intent
+  allows it.
+- `ask`: surface the remaining gaps and ask the user whether to continue.
+
+Default policy:
+
+- highest-rigor `coding` and `build` tasks => `block`
+- everything else => `assumptions`
 
 ## Stop conditions
 
 Proceed when:
 
 - readiness is at or above the configured target, or
-- the question budget is exhausted and the remaining gaps are surfaced as explicit assumptions
+- the active gate allows progress with explicit assumptions, or
+- the user explicitly authorizes continued work despite unresolved gaps
 
-Do not claim the task is fully understood when major dimensions are still unknown.
+Do not claim full understanding when major dimensions remain unknown.

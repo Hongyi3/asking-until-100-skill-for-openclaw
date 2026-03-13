@@ -1,30 +1,37 @@
 Task type: build
 Mode: report
 Rigor: highest
+Execution Gate: block
 Readiness: 67/100
 Profile sources: defaults -> bundled:discovery-max.yaml
+Report basis: repo_plus_prompt
+Repo context: applied
 Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, secrets, timeline, success_criteria
 Missing dimensions: constraints, secrets, timeline, success_criteria
+Repo scan root: /Users/hongyimac/Desktop/asking until 100%
+Repo scan max depth: 2
+Repo signals: repo:detected, shape:delivery-pipeline, runtime:python, package-manager:poetry, ci:github-actions
 
 Provisional Project Structure
 repo/
   .github/
-    workflows/
-      ci.yml
-      deploy.yml
+    workflows
+  README.md
+  docs/
+    product-contract.md
+  pyproject.toml
   scripts/
     build.sh
     rollback.sh
-  docs/
-    runbooks/
-      release.md
-  pyproject.toml
 
 Working Hypothesis
 - The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints, secrets, timeline.
+- Execution gate summary: block
+- Blocking dimensions: constraints, secrets, timeline, success_criteria
+- Repo signals summary: repo:detected, shape:delivery-pipeline, runtime:python, package-manager:poetry, ci:github-actions
 
 Architecture Questions
-- No critical gaps detected in this section from the prompt alone.
+- No critical gaps remain in this section after prompt and repo inspection.
 
 Product Questions
 - What makes this build/setup task successful?

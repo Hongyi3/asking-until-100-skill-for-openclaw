@@ -1,13 +1,22 @@
 Task type: build
 Mode: deep
 Rigor: high
+Execution Gate: assumptions
 Readiness: 80/100
 Profile sources: defaults -> bundled:default-profile.yaml
+Report basis: repo_plus_prompt
+Repo context: applied
 Required dimensions: goal, repo_state, runtime, package_manager, deploy_target, ci_provider, constraints, rollback, logs, success_criteria
 Missing dimensions: constraints, success_criteria
+Repo scan root: /Users/hongyimac/Desktop/asking until 100%
+Repo scan max depth: 2
+Repo signals: repo:detected, shape:delivery-pipeline, runtime:python, package-manager:poetry, ci:github-actions
 
 Working Hypothesis
 - The safest starting point is to preserve the existing toolchain and release path until the missing delivery details justify a migration. The biggest remaining unknowns are constraints, success_criteria.
+- Execution gate summary: assumptions
+- Blocking dimensions: none
+- Repo signals summary: repo:detected, shape:delivery-pipeline, runtime:python, package-manager:poetry, ci:github-actions
 
 Product Questions
 - What makes this build/setup task successful?

@@ -1,0 +1,76 @@
+Task type: coding
+Mode: report
+Rigor: highest
+Execution Gate: block
+Readiness: 56/100
+Profile sources: defaults -> bundled:coding-strict.yaml
+Report basis: repo_plus_prompt
+Repo context: applied
+Required dimensions: goal, repo_state, architecture, product_behavior, environment, interfaces, constraints, timeline, success_criteria
+Missing dimensions: product_behavior, environment, timeline, success_criteria
+Repo scan root: /Users/hongyimac/Desktop/asking until 100%/examples/fixtures/python-service
+Repo scan max depth: 2
+Repo signals: repo:detected, shape:api-service, runtime:python, package-manager:poetry
+
+Provisional Project Structure
+service/
+  pyproject.toml
+  src/
+    routes
+  tests/
+    test_health.py
+
+Working Hypothesis
+- The safest starting point is a repo-local implementation increment until the missing details justify a new boundary or broader scope. The biggest remaining unknowns are product_behavior, environment, timeline.
+- Execution gate summary: block
+- Blocking dimensions: product_behavior, environment, timeline, success_criteria
+- Repo signals summary: repo:detected, shape:api-service, runtime:python, package-manager:poetry
+
+Architecture Questions
+- No critical gaps remain in this section after prompt and repo inspection.
+
+Product Questions
+- Which user-facing behavior needs to work first?
+  Why this matters: Behavioral scope affects data shape, edge cases, and testing depth.
+  Working hypothesis: One primary flow is probably enough for the first pass unless you need a broader MVP.
+  Suggested answers:
+  - single happy path
+  - a few core workflows
+  - full parity with an existing spec
+  - other
+  Free-form: provide your own answer if none of the options fit.
+- What proof should I optimize for: tests, a usable slice, or production-ready hardening?
+  Why this matters: Acceptance criteria change how much polish, testing, and hardening is justified.
+  Working hypothesis: Passing verification plus a usable path is the likely bar unless release readiness is part of this batch.
+  Suggested answers:
+  - usable happy path
+  - tests or checks pass
+  - production-ready handoff
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Constraint Questions
+- Which environment constraints should I assume?
+  Why this matters: Environment details affect setup, compatibility, and validation commands.
+  Working hypothesis: Local development plus one primary target environment is probably enough unless you need a broader support matrix.
+  Suggested answers:
+  - local only
+  - local plus staging
+  - production target defined
+  - other
+  Free-form: provide your own answer if none of the options fit.
+- What timeline pressure should change the depth of the solution?
+  Why this matters: Timeline changes whether the right move is a robust foundation or a narrower reversible cut.
+  Working hypothesis: A staged delivery is likely safer unless you truly need one-shot completeness.
+  Suggested answers:
+  - today/urgent
+  - this sprint
+  - can invest in foundation work
+  - other
+  Free-form: provide your own answer if none of the options fit.
+
+Decision-Critical Unknowns
+- product_behavior: Behavior scope is unclear, so it is easy to overbuild or miss the intended flow.
+- environment: Environment assumptions can invalidate commands, tooling, or compatibility decisions.
+- timeline: Delivery pressure may require a narrower or more reversible approach.
+- success_criteria: The finish line is underspecified, so verification depth and scope could drift.

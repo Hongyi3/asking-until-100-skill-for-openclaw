@@ -14,6 +14,13 @@ delivery.
 - secrets or configuration requirements
 - rollback expectations
 
+## Repo-aware checks
+
+- inspect CI files before asking which provider is canonical
+- inspect lockfiles before asking which package manager is authoritative
+- inspect deploy files before asking which target is primary
+- keep rollback and success criteria as explicit questions when they remain unstated
+
 ## Missing evidence that should trigger more questions
 
 - failing command output is absent

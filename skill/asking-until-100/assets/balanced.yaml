@@ -7,6 +7,8 @@ behavior:
   default_rigor: medium
   max_initial_questions: 3
   max_follow_up_questions: 2
+  report_basis: repo_plus_prompt
+  repo_scan_max_depth: 2
   include_answer_options: true
   thought_provoking_ratio: 0.20
   report_for_high_rigor_coding: true

@@ -1,0 +1,4 @@
+behavior:
+  asking_intensity: 75
+  target_readiness: 92
+  max_initial_questions: 3

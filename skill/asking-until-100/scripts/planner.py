@@ -5,21 +5,37 @@ Shared planning, profile-loading, and validation helpers for asking-until-100.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from functools import lru_cache
 from typing import Any
 
 import yaml
 
-from render_project_structure import infer_template, is_build_task_prompt, render_structure
+from render_project_structure import (
+    RepoObservations,
+    infer_template,
+    inspect_repo,
+    is_build_task_prompt,
+    render_project_structure,
+    should_apply_repo_context,
+)
 
 CONFIG_FILENAME = ".asking-until-100.yaml"
 DEFAULT_BUNDLED_PROFILE = "default-profile"
 
 ALLOWED_RIGOR = ("low", "medium", "high", "highest")
+ALLOWED_EXECUTION_GATES = ("block", "assumptions", "ask")
+ALLOWED_REPORT_BASES = ("repo_plus_prompt", "prompt_only", "template_first")
+DEFAULT_EXECUTION_GATE = "assumptions"
+DEFAULT_REPORT_BASIS = "repo_plus_prompt"
+DEFAULT_REPO_SCAN_MAX_DEPTH = 2
+MODEL_ASSUMPTION_TARGET = {
+    "family": "gpt-5.4",
+    "reasoning_effort": "xhigh",
+}
 CANONICAL_TASK_TYPES = (
     "coding",
     "build",
@@ -65,7 +81,13 @@ REQUIRED_BEHAVIOR_KEYS = {
 }
 ALLOWED_TOP_KEYS = REQUIRED_TOP_KEYS
 ALLOWED_MODEL_ASSUMPTION_KEYS = {"family", "reasoning_effort"}
-ALLOWED_BEHAVIOR_KEYS = REQUIRED_BEHAVIOR_KEYS
+OPTIONAL_BEHAVIOR_KEYS = {
+    "asking_intensity",
+    "execution_gate",
+    "report_basis",
+    "repo_scan_max_depth",
+}
+ALLOWED_BEHAVIOR_KEYS = REQUIRED_BEHAVIOR_KEYS | OPTIONAL_BEHAVIOR_KEYS
 ALLOWED_TASK_OVERRIDE_KEYS = {"rigor", "report_trigger", "required_dimensions"}
 REPORT_TASK_TYPES = {"coding", "build"}
 REPORT_SECTIONS = (
@@ -76,6 +98,17 @@ REPORT_SECTIONS = (
     "Decision-Critical Unknowns",
 )
 TERM_SEPARATOR_PATTERN = r"[\s./_-]+"
+INTENSITY_BEHAVIOR_FIELDS = (
+    "target_readiness",
+    "max_initial_questions",
+    "max_follow_up_questions",
+)
+INTENSITY_LEVELS = (
+    (0, 24, {"target_readiness": 70, "max_initial_questions": 2, "max_follow_up_questions": 1, "min_rigor": "low"}),
+    (25, 49, {"target_readiness": 85, "max_initial_questions": 3, "max_follow_up_questions": 1, "min_rigor": "medium"}),
+    (50, 74, {"target_readiness": 95, "max_initial_questions": 5, "max_follow_up_questions": 2, "min_rigor": "high"}),
+    (75, 100, {"target_readiness": 100, "max_initial_questions": 6, "max_follow_up_questions": 4, "min_rigor": "highest"}),
+)
 
 TASK_SIGNAL_WEIGHTS: dict[str, tuple[tuple[str, int], ...]] = {
     "build": (
@@ -532,16 +565,20 @@ class ProfileResolution:
 class PlanningResult:
     task_type: str
     mode: str
+    execution_gate: str
+    repo_context_applied: bool
     readiness: int
     target_readiness: int
     rigor: str
     required_dimensions: tuple[str, ...]
     present_dimensions: tuple[str, ...]
     missing_dimensions: tuple[str, ...]
+    blocking_dimensions: tuple[str, ...]
     working_hypothesis: str
     structure_template: str | None
     sections: tuple[tuple[str, tuple[QuestionPlan, ...]], ...]
     decision_unknowns: tuple[str, ...]
+    repo_signals_summary: tuple[str, ...]
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -552,6 +589,46 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
         else:
             merged[key] = deepcopy(value)
     return merged
+
+
+def _rigor_rank(rigor: str) -> int:
+    return ALLOWED_RIGOR.index(rigor)
+
+
+def _max_rigor(left: str, right: str) -> str:
+    return left if _rigor_rank(left) >= _rigor_rank(right) else right
+
+
+def _intensity_behavior(intensity: int) -> dict[str, Any]:
+    for lower, upper, behavior in INTENSITY_LEVELS:
+        if lower <= intensity <= upper:
+            return deepcopy(behavior)
+    raise ValueError(f"asking_intensity must be between 0 and 100, got {intensity}")
+
+
+def _normalize_profile_layer(data: dict[str, Any]) -> dict[str, Any]:
+    normalized = deepcopy(data)
+    behavior = normalized.get("behavior")
+    if not isinstance(behavior, dict) or "asking_intensity" not in behavior:
+        return normalized
+
+    asking_intensity = behavior["asking_intensity"]
+    if not isinstance(asking_intensity, int):
+        return normalized
+
+    derived = _intensity_behavior(asking_intensity)
+    for key in INTENSITY_BEHAVIOR_FIELDS:
+        if key not in behavior:
+            behavior[key] = derived[key]
+    return normalized
+
+
+def _intensity_min_rigor(profile: dict[str, Any]) -> str:
+    behavior = profile.get("behavior", {})
+    intensity = behavior.get("asking_intensity")
+    if not isinstance(intensity, int):
+        return behavior.get("default_rigor", "medium")
+    return _intensity_behavior(intensity)["min_rigor"]
 
 
 def skill_root() -> Path:
@@ -645,6 +722,23 @@ def _error(source: Path | str, message: str) -> str:
     return f"{source}: {message}"
 
 
+def validate_bundled_model_assumptions(data: dict[str, Any], source: Path | str) -> list[str]:
+    model_assumptions = data.get("model_assumptions")
+    if not isinstance(model_assumptions, dict):
+        return [_error(source, "model_assumptions must be a mapping")]
+
+    errors: list[str] = []
+    for key, expected in MODEL_ASSUMPTION_TARGET.items():
+        if model_assumptions.get(key) != expected:
+            errors.append(
+                _error(
+                    source,
+                    f"bundled profile model_assumptions.{key} must be '{expected}'",
+                )
+            )
+    return errors
+
+
 def validate_profile_data(
     data: dict[str, Any],
     source: Path | str,
@@ -719,6 +813,18 @@ def validate_profile_data(
                 )
         if "default_rigor" in behavior and behavior["default_rigor"] not in ALLOWED_RIGOR:
             errors.append(_error(source, f"default_rigor must be one of {list(ALLOWED_RIGOR)}"))
+        if "asking_intensity" in behavior:
+            intensity = behavior["asking_intensity"]
+            if not isinstance(intensity, int) or not 0 <= intensity <= 100:
+                errors.append(_error(source, "asking_intensity must be an integer between 0 and 100"))
+        if "execution_gate" in behavior and behavior["execution_gate"] not in ALLOWED_EXECUTION_GATES:
+            errors.append(
+                _error(source, f"execution_gate must be one of {list(ALLOWED_EXECUTION_GATES)}")
+            )
+        if "report_basis" in behavior and behavior["report_basis"] not in ALLOWED_REPORT_BASES:
+            errors.append(
+                _error(source, f"report_basis must be one of {list(ALLOWED_REPORT_BASES)}")
+            )
         if "target_readiness" in behavior:
             readiness = behavior["target_readiness"]
             if not isinstance(readiness, int) or not 0 <= readiness <= 100:
@@ -730,6 +836,10 @@ def validate_profile_data(
                 value = behavior[key]
                 if not isinstance(value, int) or value < 0:
                     errors.append(_error(source, f"{key} must be a non-negative integer"))
+        if "repo_scan_max_depth" in behavior:
+            depth = behavior["repo_scan_max_depth"]
+            if not isinstance(depth, int) or depth < 1:
+                errors.append(_error(source, "repo_scan_max_depth must be an integer greater than or equal to 1"))
         if "thought_provoking_ratio" in behavior:
             ratio = behavior["thought_provoking_ratio"]
             if not isinstance(ratio, (int, float)) or not 0.0 <= float(ratio) <= 1.0:
@@ -828,8 +938,10 @@ def validate_profile_data(
 
 
 def _load_layer(path: Path, *, allow_partial: bool) -> dict[str, Any]:
-    data = load_yaml_mapping(path)
+    data = _normalize_profile_layer(load_yaml_mapping(path))
     errors = validate_profile_data(data, path, allow_partial=allow_partial)
+    if path.resolve().parent == assets_dir().resolve():
+        errors.extend(validate_bundled_model_assumptions(data, path))
     if errors:
         raise ValueError("\n".join(errors))
     return data
@@ -864,6 +976,7 @@ def load_effective_profile(
         )
         sources.append(f"explicit:{explicit_override.name}")
 
+    effective_profile = _normalize_profile_layer(effective_profile)
     merged_errors = validate_profile_data(effective_profile, "effective-profile", allow_partial=False)
     if merged_errors:
         raise ValueError("\n".join(merged_errors))
@@ -875,6 +988,69 @@ def load_effective_profile(
         repo_profile=repo_profile,
         explicit_override=explicit_override,
     )
+
+
+def _repo_root_from_inputs(repo_root: Path | None, cwd: Path | None) -> Path | None:
+    if repo_root is not None:
+        return repo_root.resolve()
+    if cwd is not None:
+        return cwd.resolve()
+    return Path.cwd().resolve()
+
+
+def _repo_dimensions(repo_observations: RepoObservations | None) -> set[str]:
+    if repo_observations is None or not repo_observations.has_repo:
+        return set()
+
+    present = {"repo_state"}
+    if repo_observations.archetype_hint is not None:
+        present.add("architecture")
+    if repo_observations.runtime_signals:
+        present.add("runtime")
+    if repo_observations.package_manager_signals:
+        present.add("package_manager")
+    if repo_observations.ci_signals:
+        present.add("ci_provider")
+    if repo_observations.deploy_signals:
+        present.add("deploy_target")
+    if any(path.startswith("src/routes") or path.endswith("/routes") for path in repo_observations.tree_paths):
+        present.add("interfaces")
+    if any(path.startswith(".github/workflows") or path.startswith("ci/") for path in repo_observations.tree_paths):
+        present.add("environment")
+    return present
+
+
+def _repo_signal_summary(repo_observations: RepoObservations | None) -> tuple[str, ...]:
+    if repo_observations is None or not repo_observations.has_repo:
+        return ()
+
+    summary: list[str] = ["repo:detected"]
+    if repo_observations.archetype_hint:
+        summary.append(f"shape:{repo_observations.archetype_hint}")
+    if repo_observations.runtime_signals:
+        summary.append(f"runtime:{', '.join(repo_observations.runtime_signals)}")
+    if repo_observations.package_manager_signals:
+        summary.append(f"package-manager:{', '.join(repo_observations.package_manager_signals)}")
+    if repo_observations.ci_signals:
+        summary.append(f"ci:{', '.join(repo_observations.ci_signals)}")
+    if repo_observations.deploy_signals:
+        summary.append(f"deploy:{', '.join(repo_observations.deploy_signals)}")
+    return tuple(summary)
+
+
+def _resolve_execution_gate(profile: dict[str, Any], task_type: str, rigor: str) -> str:
+    configured = profile.get("behavior", {}).get("execution_gate")
+    if configured in ALLOWED_EXECUTION_GATES:
+        return configured
+    if task_type in REPORT_TASK_TYPES and rigor == "highest":
+        return "block"
+    return DEFAULT_EXECUTION_GATE
+
+
+def _default_blocking_dimensions(execution_gate: str, missing_dimensions: tuple[str, ...]) -> tuple[str, ...]:
+    if execution_gate in {"block", "ask"}:
+        return missing_dimensions
+    return ()
 
 
 def infer_task_type(prompt: str, explicit_task_type: str | None = None) -> str:
@@ -903,7 +1079,10 @@ def infer_task_type(prompt: str, explicit_task_type: str | None = None) -> str:
     return "general"
 
 
-def infer_present_dimensions(prompt: str) -> set[str]:
+def infer_present_dimensions(
+    prompt: str,
+    repo_observations: RepoObservations | None = None,
+) -> set[str]:
     lowered = prompt.lower()
     present: set[str] = set()
 
@@ -917,6 +1096,7 @@ def infer_present_dimensions(prompt: str) -> set[str]:
     if "existing" in lowered or "current" in lowered:
         present.add("repo_state")
 
+    present.update(_repo_dimensions(repo_observations))
     return present
 
 
@@ -964,38 +1144,67 @@ def choose_mode(
     return "fast"
 
 
-def assess_prompt(prompt: str, profile: dict[str, Any], explicit_task_type: str | None = None) -> PlanningResult:
+def assess_prompt(
+    prompt: str,
+    profile: dict[str, Any],
+    explicit_task_type: str | None = None,
+    *,
+    repo_root: Path | None = None,
+    repo_root_explicit: bool | None = None,
+) -> PlanningResult:
     task_type = infer_task_type(prompt, explicit_task_type)
     task_config = _task_config(profile, task_type)
     required_dimensions = tuple(task_config.get("required_dimensions", ()))
+    behavior = profile.get("behavior", {})
+    repo_scan_max_depth = behavior.get("repo_scan_max_depth", DEFAULT_REPO_SCAN_MAX_DEPTH)
+    report_basis = behavior.get("report_basis", DEFAULT_REPORT_BASIS)
+    if repo_root_explicit is None:
+        repo_root_explicit = repo_root is not None
+    candidate_repo_root = _repo_root_from_inputs(repo_root, None)
+    candidate_repo_observations = inspect_repo(candidate_repo_root, max_depth=repo_scan_max_depth)
+    repo_context_applied = (
+        report_basis == DEFAULT_REPORT_BASIS
+        and should_apply_repo_context(
+            prompt,
+            task_type=task_type,
+            repo_observations=candidate_repo_observations,
+            repo_root_explicit=repo_root_explicit,
+        )
+    )
+    repo_observations = candidate_repo_observations if repo_context_applied else None
     present_dimensions = tuple(
         dimension
         for dimension in required_dimensions
-        if dimension in infer_present_dimensions(prompt)
+        if dimension in infer_present_dimensions(prompt, repo_observations)
     )
     missing_dimensions = tuple(
         dimension for dimension in required_dimensions if dimension not in present_dimensions
     )
 
     readiness = round(100 * len(present_dimensions) / max(1, len(required_dimensions)))
-    target_readiness = profile.get("behavior", {}).get("target_readiness", 100)
-    rigor = task_config.get("rigor", profile.get("behavior", {}).get("default_rigor", "medium"))
+    target_readiness = behavior.get("target_readiness", 100)
+    rigor = _max_rigor(
+        task_config.get("rigor", behavior.get("default_rigor", "medium")),
+        _intensity_min_rigor(profile),
+    )
     mode = choose_mode(
         task_type,
         rigor=rigor,
         report_trigger=bool(task_config.get("report_trigger", False)),
         report_for_high_rigor_coding=bool(
-            profile.get("behavior", {}).get("report_for_high_rigor_coding", True)
+            behavior.get("report_for_high_rigor_coding", True)
         ),
         readiness=readiness,
         target_readiness=target_readiness,
         required_dimensions=required_dimensions,
         missing_dimensions=missing_dimensions,
     )
+    execution_gate = _resolve_execution_gate(profile, task_type, rigor)
+    blocking_dimensions = _default_blocking_dimensions(execution_gate, missing_dimensions)
 
     question_limit = None
     if mode != "report":
-        question_limit = profile.get("behavior", {}).get("max_initial_questions", 4)
+        question_limit = behavior.get("max_initial_questions", 4)
     sections = build_sections(
         task_type,
         missing_dimensions,
@@ -1010,16 +1219,20 @@ def assess_prompt(prompt: str, profile: dict[str, Any], explicit_task_type: str 
     return PlanningResult(
         task_type=task_type,
         mode=mode,
+        execution_gate=execution_gate,
+        repo_context_applied=repo_context_applied,
         readiness=readiness,
         target_readiness=target_readiness,
         rigor=rigor,
         required_dimensions=required_dimensions,
         present_dimensions=present_dimensions,
         missing_dimensions=missing_dimensions,
+        blocking_dimensions=blocking_dimensions,
         working_hypothesis=build_working_hypothesis(task_type, missing_dimensions),
         structure_template=structure_template,
         sections=sections,
         decision_unknowns=missing_dimensions,
+        repo_signals_summary=_repo_signal_summary(repo_observations),
     )
 
 
@@ -1037,11 +1250,14 @@ def build_sections(
 ) -> tuple[tuple[str, tuple[QuestionPlan, ...]], ...]:
     planned_sections: list[tuple[str, tuple[QuestionPlan, ...]]] = []
     planned_count = 0
+    seen_dimensions: set[str] = set()
 
     for section_name in REPORT_SECTIONS[1:4]:
         questions: list[QuestionPlan] = []
         for dimension in SECTION_DIMENSIONS[section_name]:
             if dimension not in missing_dimensions:
+                continue
+            if dimension in seen_dimensions:
                 continue
             if limit is not None and planned_count >= limit:
                 break
@@ -1057,6 +1273,7 @@ def build_sections(
                 )
             )
             planned_count += 1
+            seen_dimensions.add(dimension)
         planned_sections.append((section_name, tuple(questions)))
 
     return tuple(planned_sections)
@@ -1095,26 +1312,46 @@ def render_preview_text(
     explicit_override: Path | None = None,
     bundled_profile: str | Path | None = None,
     cwd: Path | None = None,
+    repo_root: Path | None = None,
 ) -> str:
     resolution = load_effective_profile(
         explicit_override=explicit_override,
         bundled_profile=bundled_profile,
         cwd=cwd,
     )
-    result = assess_prompt(prompt, resolution.profile, explicit_task_type)
-    include_answer_options = bool(
-        resolution.profile.get("behavior", {}).get("include_answer_options", True)
+    effective_repo_root = _repo_root_from_inputs(repo_root, cwd)
+    result = assess_prompt(
+        prompt,
+        resolution.profile,
+        explicit_task_type,
+        repo_root=effective_repo_root,
+        repo_root_explicit=repo_root is not None,
     )
+    behavior = resolution.profile.get("behavior", {})
+    include_answer_options = bool(behavior.get("include_answer_options", True))
+    report_basis = behavior.get("report_basis", DEFAULT_REPORT_BASIS)
+    repo_scan_max_depth = behavior.get("repo_scan_max_depth", DEFAULT_REPO_SCAN_MAX_DEPTH)
 
     lines = [
         f"Task type: {result.task_type}",
         f"Mode: {result.mode}",
         f"Rigor: {result.rigor}",
+        f"Execution Gate: {result.execution_gate}",
         f"Readiness: {result.readiness}/{result.target_readiness}",
         f"Profile sources: {' -> '.join(resolution.sources)}",
+        f"Report basis: {report_basis}",
+        f"Repo context: {'applied' if result.repo_context_applied else 'not applied'}",
         f"Required dimensions: {_format_dimension_list(result.required_dimensions)}",
         f"Missing dimensions: {_format_dimension_list(result.missing_dimensions)}",
     ]
+    if result.repo_context_applied:
+        lines.extend(
+            [
+                f"Repo scan root: {effective_repo_root}",
+                f"Repo scan max depth: {repo_scan_max_depth}",
+                f"Repo signals: {', '.join(result.repo_signals_summary)}",
+            ]
+        )
 
     if result.mode == "report":
         lines.append("")
@@ -1122,7 +1359,15 @@ def render_preview_text(
             lines.extend(
                 [
                     "Provisional Project Structure",
-                    render_structure(result.structure_template),
+                    render_project_structure(
+                        prompt,
+                        task_type=result.task_type,
+                        report_basis=report_basis,
+                        repo_root=effective_repo_root,
+                        repo_scan_max_depth=repo_scan_max_depth,
+                        repo_root_explicit=repo_root is not None,
+                        apply_repo_context=result.repo_context_applied,
+                    ),
                     "",
                 ]
             )
@@ -1130,14 +1375,21 @@ def render_preview_text(
             [
                 "Working Hypothesis",
                 f"- {result.working_hypothesis}",
+                f"- Execution gate summary: {result.execution_gate}",
+                f"- Blocking dimensions: {_format_dimension_list(result.blocking_dimensions)}",
             ]
         )
+        if result.repo_signals_summary:
+            lines.append(f"- Repo signals summary: {', '.join(result.repo_signals_summary)}")
         section_map = dict(result.sections)
         for section_name in REPORT_SECTIONS[1:4]:
             lines.extend(["", section_name])
             questions = section_map.get(section_name, ())
             if not questions:
-                lines.append("- No critical gaps detected in this section from the prompt alone.")
+                if result.repo_context_applied:
+                    lines.append("- No critical gaps remain in this section after prompt and repo inspection.")
+                else:
+                    lines.append("- No critical gaps remain in this section from the prompt alone.")
                 continue
             for question in questions:
                 lines.extend(render_question(question, include_answer_options=include_answer_options))
@@ -1149,7 +1401,17 @@ def render_preview_text(
             lines.append("- No decision-critical unknowns remain under the configured profile.")
         return "\n".join(lines)
 
-    lines.extend(["", "Working Hypothesis", f"- {result.working_hypothesis}"])
+    lines.extend(
+        [
+            "",
+            "Working Hypothesis",
+            f"- {result.working_hypothesis}",
+            f"- Execution gate summary: {result.execution_gate}",
+            f"- Blocking dimensions: {_format_dimension_list(result.blocking_dimensions)}",
+        ]
+    )
+    if result.repo_signals_summary:
+        lines.append(f"- Repo signals summary: {', '.join(result.repo_signals_summary)}")
     for section_name, questions in result.sections:
         if not questions:
             continue
@@ -1178,7 +1440,21 @@ def render_profile_explanation(
         cwd=cwd,
     )
 
+    behavior = resolution.profile.get("behavior", {})
     lines = ["Source order:"]
     lines.extend(f"- {source}" for source in resolution.sources)
+    if "asking_intensity" in behavior:
+        derived = _intensity_behavior(behavior["asking_intensity"])
+        lines.extend(
+            [
+                "",
+                "Derived from asking_intensity",
+                f"- asking_intensity: {behavior['asking_intensity']}",
+                f"- target_readiness: {derived['target_readiness']}",
+                f"- max_initial_questions: {derived['max_initial_questions']}",
+                f"- max_follow_up_questions: {derived['max_follow_up_questions']}",
+                f"- min_rigor floor: {derived['min_rigor']}",
+            ]
+        )
     lines.extend(["", "Effective profile", yaml.safe_dump(resolution.profile, sort_keys=False).rstrip()])
     return "\n".join(lines)

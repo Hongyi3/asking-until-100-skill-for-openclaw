@@ -1,6 +1,6 @@
 name: validate
 
-on:
+"on":
   push:
   pull_request:
 
@@ -17,3 +17,4 @@ jobs:
       - run: python tools/validate_skill.py skill/asking-until-100
       - run: python skill/asking-until-100/scripts/validate_config.py skill/asking-until-100/assets/*.yaml
       - run: python -m pytest
+      - run: python tools/package_skill.py skill/asking-until-100 dist

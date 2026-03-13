@@ -12,6 +12,15 @@ from pathlib import Path
 from validate_skill import validate_skill
 
 EXCLUDED_DIRS = {".git", ".svn", ".hg", "__pycache__", "node_modules"}
+EXCLUDED_FILE_NAMES = {".DS_Store", "Thumbs.db", "Desktop.ini"}
+
+
+def _should_exclude(_path: Path, rel_parts: tuple[str, ...]) -> bool:
+    if any(part in EXCLUDED_DIRS for part in rel_parts):
+        return True
+    if any(part in EXCLUDED_FILE_NAMES for part in rel_parts):
+        return True
+    return any(part.startswith("._") for part in rel_parts)
 
 
 def _is_within(path: Path, root: Path) -> bool:
@@ -42,7 +51,7 @@ def package_skill(skill_path: str | Path, output_dir: str | Path | None = None) 
             if file_path.is_symlink():
                 continue
             rel_parts = file_path.relative_to(skill_path).parts
-            if any(part in EXCLUDED_DIRS for part in rel_parts):
+            if _should_exclude(file_path, rel_parts):
                 continue
             if not file_path.is_file():
                 continue
