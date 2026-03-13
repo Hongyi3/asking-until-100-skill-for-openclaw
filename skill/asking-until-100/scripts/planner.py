@@ -295,6 +295,30 @@ SECTION_DIMENSIONS = {
         "timeline",
     ),
 }
+DIMENSION_RISK_PRIORITY = {
+    "goal": 10,
+    "success_criteria": 15,
+    "repo_state": 30,
+    "architecture": 25,
+    "product_behavior": 20,
+    "environment": 35,
+    "interfaces": 22,
+    "constraints": 18,
+    "runtime": 40,
+    "package_manager": 45,
+    "deploy_target": 38,
+    "ci_provider": 42,
+    "rollback": 28,
+    "logs": 32,
+    "evidence": 12,
+    "boundaries": 24,
+    "dependencies": 26,
+    "tradeoffs": 16,
+    "data_flow": 27,
+    "scale": 33,
+    "secrets": 34,
+    "timeline": 14,
+}
 
 QUESTION_TEMPLATES: dict[str, dict[str, Any]] = {
     "goal": {
@@ -1013,9 +1037,13 @@ def _repo_dimensions(repo_observations: RepoObservations | None) -> set[str]:
         present.add("ci_provider")
     if repo_observations.deploy_signals:
         present.add("deploy_target")
-    if any(path.startswith("src/routes") or path.endswith("/routes") for path in repo_observations.tree_paths):
+    if repo_observations.interface_signals or any(
+        path.startswith("src/routes") or path.endswith("/routes") for path in repo_observations.tree_paths
+    ):
         present.add("interfaces")
-    if any(path.startswith(".github/workflows") or path.startswith("ci/") for path in repo_observations.tree_paths):
+    if repo_observations.environment_signals or any(
+        path.startswith(".github/workflows") or path.startswith("ci/") for path in repo_observations.tree_paths
+    ):
         present.add("environment")
     return present
 
@@ -1035,7 +1063,15 @@ def _repo_signal_summary(repo_observations: RepoObservations | None) -> tuple[st
         summary.append(f"ci:{', '.join(repo_observations.ci_signals)}")
     if repo_observations.deploy_signals:
         summary.append(f"deploy:{', '.join(repo_observations.deploy_signals)}")
+    if repo_observations.environment_signals:
+        summary.append(f"environment:{', '.join(repo_observations.environment_signals)}")
+    if repo_observations.interface_signals:
+        summary.append(f"interfaces:{', '.join(repo_observations.interface_signals)}")
     return tuple(summary)
+
+
+def _dimension_priority(dimension: str) -> tuple[int, str]:
+    return (-DIMENSION_RISK_PRIORITY.get(dimension, 0), dimension)
 
 
 def _resolve_execution_gate(profile: dict[str, Any], task_type: str, rigor: str) -> str:
@@ -1254,7 +1290,7 @@ def build_sections(
 
     for section_name in REPORT_SECTIONS[1:4]:
         questions: list[QuestionPlan] = []
-        for dimension in SECTION_DIMENSIONS[section_name]:
+        for dimension in sorted(SECTION_DIMENSIONS[section_name], key=_dimension_priority):
             if dimension not in missing_dimensions:
                 continue
             if dimension in seen_dimensions:

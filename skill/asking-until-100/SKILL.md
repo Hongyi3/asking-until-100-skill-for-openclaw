@@ -1,6 +1,9 @@
 ---
 name: asking-until-100
 description: Repo-aware questioning protocol for OpenClaw that increases clarification before acting on coding, project-build, architecture, debugging, and implementation tasks. Use when requirements, repo context, constraints, interfaces, success criteria, or execution rigor are ambiguous and the agent should ask higher-signal questions or generate a structured question report before implementation.
+homepage: https://github.com/Hongyi3/asking-until-100-skill-for-openclaw
+user-invocable: true
+metadata: {"openclaw.skillKey":"asking-until-100","openclaw.summary":"Repo-aware questioning before coding, build, and architecture work","openclaw.homepage":"https://github.com/Hongyi3/asking-until-100-skill-for-openclaw"}
 ---
 
 # Asking Until 100

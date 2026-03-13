@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a reproducible bug in the skill, preview output, packaging, or release flow.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Prompt
+      description: Paste the exact prompt or request.
+      placeholder: Implement invoice exports in this existing repo without breaking the current API contract.
+    validations:
+      required: true
+  - type: input
+    id: repo_shape
+    attributes:
+      label: Repo shape
+      description: Describe the repo context used for the run.
+      placeholder: existing Python service / frontend app / greenfield / current workspace
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: Profile
+      description: Which bundled profile or override did you use?
+      placeholder: coding-strict + .asking-until-100.yaml
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected output
+      description: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual output
+      description: Paste the relevant output, question list, error, or release failure.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Include commands, repo root, and any override files.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification evidence
+      description: Tell us what you ran to confirm the problem.
+      placeholder: pytest output, preview command, release workflow link, screenshot summary
+    validations:
+      required: true

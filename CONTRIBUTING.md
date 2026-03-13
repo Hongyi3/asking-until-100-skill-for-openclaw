@@ -18,8 +18,11 @@ python3 tools/package_skill.py skill/asking-until-100 dist
 
 - Update tests when behavior changes.
 - Update golden outputs when public preview output changes intentionally.
+- Update `CHANGELOG.md` for user-visible behavior, packaging, or docs changes.
 - Keep `skill/asking-until-100/SKILL.md` and `skill/asking-until-100/agents/openai.yaml` aligned.
 - Keep bundled profiles pinned to the documented model assumptions.
+- Use the issue forms and PR template so prompt context, repro steps, and verification evidence stay
+  attached to the change.
 
 ## Scope
 

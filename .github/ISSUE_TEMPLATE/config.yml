@@ -1,0 +1,5 @@
+blank_issues_disabled: true
+contact_links:
+  - name: Community launch checklist
+    url: https://github.com/Hongyi3/asking-until-100-skill-for-openclaw/blob/main/docs/community-launch.md
+    about: Use this doc to enable Discussions and seed the first community threads.

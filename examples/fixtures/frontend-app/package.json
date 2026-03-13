@@ -1,3 +1,11 @@
 {
-  "name": "frontend-app"
+  "name": "frontend-app",
+  "packageManager": "npm@10.5.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-router-dom": "^7.0.0"
+  }
 }

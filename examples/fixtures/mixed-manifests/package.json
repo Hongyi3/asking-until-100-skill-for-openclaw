@@ -1,3 +1,7 @@
 {
-  "name": "mixed-manifests"
+  "name": "mixed-manifests",
+  "packageManager": "pnpm@9.0.0",
+  "workspaces": [
+    "packages/*"
+  ]
 }

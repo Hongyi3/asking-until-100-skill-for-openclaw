@@ -1,97 +1,138 @@
-# asking until 100%
+# Asking Until 100
 
-`asking until 100%` is the source repository for the public OpenClaw skill
-`asking-until-100`.
+`asking-until-100` is an OpenClaw skill for high-stakes coding, build, architecture, debugging, and
+implementation-planning work where bad assumptions are expensive.
 
-The skill biases OpenClaw toward asking better questions before acting when a task is ambiguous,
-risky, or structurally underspecified. It is built for coding, build, architecture, debugging, and
-implementation-planning work where low-quality assumptions are expensive.
+It pushes the agent to inspect the repo first, expose a working hypothesis, and ask the highest
+value questions before acting.
 
-## What it does
+## Why Install It
 
-- Raises clarification depth as uncertainty, requested rigor, or configured asking intensity rise.
-- Produces structured, directional questions with a working hypothesis and suggested answers.
-- Generates a repo-aware high-rigor report for coding and build tasks, starting with a provisional
-  project structure.
-- Defaults highest-rigor coding and build work to a blocking clarification gate until
-  decision-critical unknowns are answered.
+- It turns vague "just do it" requests into directional, decision-shaping questions.
+- It suppresses questions that the repo already answers.
+- It escalates highest-rigor coding and build work into a structured report instead of pretending
+  the task is already ready.
+- It gives advanced OpenClaw users a controllable way to trade speed for rigor with
+  `.asking-until-100.yaml`.
 
-## What it does not do
+## Install In 60 Seconds
 
-- It does not expose or control hidden model confidence.
-- It does not force a specific runtime model at execution time.
-- It does not hard-enforce a question count or guarantee literal certainty.
+ClawHub is the primary install path.
 
-This repo treats `gpt-5.4` with `xhigh` reasoning as the tuning target for bundled profiles, not a
-runtime guarantee.
+```bash
+npm i -g clawhub
+clawhub install asking-until-100
+```
 
-## Configuration surface
+Start a new OpenClaw session after install so the workspace skill is reloaded.
 
-The installed skill reads `.asking-until-100.yaml` and supports partial overrides.
-
-Core behavior fields:
-
-- `asking_intensity`: optional `0-100` slider-like input that deterministically raises readiness and
-  question budgets.
-- `execution_gate`: optional `block | assumptions | ask`.
-- `report_basis`: optional `repo_plus_prompt | prompt_only | template_first`.
-- `repo_scan_max_depth`: optional positive integer for repo-aware scanning depth.
-
-Explicit YAML values override values derived from `asking_intensity`.
-
-## Default behavior
-
-- Highest-rigor `coding` and `build` tasks default to `Execution Gate: block`.
-- Other tasks default to `Execution Gate: assumptions`.
-- High-rigor reports prefer `repo_plus_prompt`, meaning the skill inspects the current repo when it
-  looks relevant and otherwise falls back to prompt-driven archetypes.
-
-## Examples
-
-The repo includes prompt and snapshot examples for four public scenarios:
-
-- Greenfield coding report: `examples/prompts/coding-greenfield.txt`
-- Existing repo refactor report: `examples/prompts/coding-existing-repo.txt`
-- Highest-rigor build report: `examples/prompts/build-pipeline.txt`
-- Assumptions-based guided build flow: `examples/golden/build-guided.txt`
-
-Fixture repos for repo-aware testing live under `examples/fixtures/`.
-
-## Releases
-
-GitHub Releases are the canonical distribution channel for this project.
-
-Each release publishes these assets:
-
-- `asking-until-100.skill`
-- `asking-until-100.skill.sha256`
-
-Example download with GitHub CLI:
+If you want an auditable artifact or need a fallback path, GitHub Releases remain the canonical
+bundle source:
 
 ```bash
 gh release download v1.0.0 --pattern asking-until-100.skill --pattern asking-until-100.skill.sha256
 sha256sum -c asking-until-100.skill.sha256
 ```
 
-If you prefer direct download, use the assets attached to the GitHub Release for the version you
-want instead of downloading from the repository tree.
+## What It Changes
 
-## Install
+Without the skill, an agent often asks generic filler questions or starts implementing too early.
 
-After downloading a release asset, use the packaged `asking-until-100.skill` artifact as the file
-you install into your OpenClaw skills environment. The packaged skill is the supported release
-artifact; the repository checkout is for development and contribution.
+With the skill, the agent is biased toward:
 
-## Layout
+- task classification: `coding`, `build`, `architecture`, `debugging`, `discovery`, `general`
+- repo-aware readiness checks
+- explicit execution gates: `block`, `assumptions`, `ask`
+- structured question modes: `fast`, `guided`, `deep`, `report`
+
+For highest-rigor coding and build work, the report order is always:
+
+1. `Provisional Project Structure`
+2. `Working Hypothesis`
+3. `Architecture Questions`
+4. `Product Questions`
+5. `Constraint Questions`
+6. `Decision-Critical Unknowns`
+
+## Before / After
+
+Prompt:
+
+```text
+Implement invoice exports in this existing repo without breaking the current API contract.
+```
+
+Typical weak behavior:
+
+```text
+What environment should I use?
+What API shape do you want?
+Should I preserve the current structure?
+```
+
+`asking-until-100` behavior in the fixture repo:
+
+```text
+Repo signals: repo:detected, shape:api-service, runtime:python, package-manager:poetry, environment:python:>=3.11, interfaces:http-api
+Missing dimensions: product_behavior, timeline, success_criteria
+```
+
+That means the skill no longer asks about environment or interfaces because the repo already
+reveals them.
+
+## Best For
+
+- implementing features in existing repos
+- CI/CD and release pipeline work
+- architecture or rollout planning with real repo context
+- debugging tasks where evidence and constraints are underspecified
+- teams that want the agent to be slower before high-risk execution
+
+## Not For
+
+- casual brainstorming where speed matters more than rigor
+- simple one-shot tasks with obvious scope
+- prompts where the user explicitly wants fast assumptions over clarification
+
+## Configuration
+
+The installed skill reads `.asking-until-100.yaml` and supports partial overrides.
+
+Core fields:
+
+- `asking_intensity`: `0-100`
+- `execution_gate`: `block | assumptions | ask`
+- `report_basis`: `repo_plus_prompt | prompt_only | template_first`
+- `repo_scan_max_depth`: positive integer
+
+Bundled profiles:
+
+- `default-profile`
+- `balanced`
+- `coding-strict`
+- `discovery-max`
+
+See [docs/product-contract.md](docs/product-contract.md),
+[skill/asking-until-100/references/config.md](skill/asking-until-100/references/config.md),
+and [examples/configs](examples/configs).
+
+## Proof
+
+- repo-aware eval scenarios: [tools/test_eval_scenarios.py](tools/test_eval_scenarios.py)
+- public benchmark notes: [docs/benchmark.md](docs/benchmark.md)
+- release process: [docs/release.md](docs/release.md)
+- changelog: [CHANGELOG.md](CHANGELOG.md)
+
+## Repository Layout
 
 - `skill/asking-until-100/`: installable skill payload
-- `skill/asking-until-100/references/`: detailed model-facing protocol docs
+- `skill/asking-until-100/references/`: protocol and question-quality docs
 - `skill/asking-until-100/scripts/`: deterministic preview, validation, and structure helpers
 - `examples/`: prompts, configs, fixtures, and golden outputs
-- `tools/`: repo-level tests, validation, and packaging helpers
-- `docs/`: GitHub-facing product contract
+- `tools/`: validation, eval, packaging, and release tests
+- `docs/`: public contract, benchmark, and release guidance
 
-## Validation
+## Validate Locally
 
 ```bash
 pytest -q
@@ -99,8 +140,11 @@ python3 tools/validate_skill.py skill/asking-until-100
 python3 tools/package_skill.py skill/asking-until-100 dist
 ```
 
-The local package command emits `dist/asking-until-100.skill`, which matches the release artifact
-name published by GitHub Actions.
+The package command emits `dist/asking-until-100.skill`, which matches the GitHub Release artifact.
 
-See `docs/product-contract.md` for the public behavior contract and `skill/asking-until-100/SKILL.md`
-for the installable skill instructions.
+## Contributing
+
+Issues and PRs are welcome. Use the issue forms so prompt, repo context, expected output, actual
+output, and verification evidence arrive in a format we can reproduce quickly.
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

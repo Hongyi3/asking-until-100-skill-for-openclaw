@@ -6,10 +6,13 @@ Render provisional project structures for high-rigor reports.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import re
 import sys
 from typing import Iterable
+
+import yaml
 
 TEMPLATES = {
     "api-service": """service/
@@ -109,7 +112,7 @@ BUILD_FAILURE_PATTERNS = (
 )
 
 KNOWN_MANIFESTS = {
-    "pyproject.toml": ("python", "poetry"),
+    "pyproject.toml": ("python", None),
     "poetry.lock": ("python", "poetry"),
     "uv.lock": ("python", "uv"),
     "requirements.txt": ("python", "pip"),
@@ -163,6 +166,15 @@ TOP_LEVEL_PRIORITY = {
     "fly.toml": 14,
     "README.md": 15,
 }
+PACKAGE_MANAGER_PREFIXES = {
+    "npm": "npm",
+    "pnpm": "pnpm",
+    "yarn": "yarn",
+    "bun": "bun",
+}
+PACKAGE_INTERFACE_DEPS = {"react", "next", "react-router", "react-router-dom"}
+API_INTERFACE_DEPS = {"fastapi", "flask", "django", "aiohttp", "express", "fastify", "koa", "hono"}
+ENVIRONMENT_TERMS = {"production", "staging", "preview", "development"}
 
 
 @dataclass(frozen=True)
@@ -177,6 +189,8 @@ class RepoObservations:
     package_manager_signals: tuple[str, ...]
     ci_signals: tuple[str, ...]
     deploy_signals: tuple[str, ...]
+    environment_signals: tuple[str, ...]
+    interface_signals: tuple[str, ...]
     archetype_hint: str | None
 
 
@@ -294,13 +308,214 @@ def _walk_repo_paths(root: Path, *, max_depth: int) -> tuple[str, ...]:
     return tuple(sorted(collected))
 
 
+def _read_text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _load_json_mapping(path: Path) -> dict[str, object] | None:
+    raw = _read_text(path)
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _load_yaml_data(path: Path) -> object | None:
+    raw = _read_text(path)
+    if raw is None:
+        return None
+    try:
+        return yaml.safe_load(raw)
+    except yaml.YAMLError:
+        return None
+
+
+def _flatten_scalar_strings(value: object) -> tuple[str, ...]:
+    found: list[str] = []
+
+    def visit(node: object) -> None:
+        if isinstance(node, str):
+            found.append(node.lower())
+            return
+        if isinstance(node, list):
+            for item in node:
+                visit(item)
+            return
+        if isinstance(node, dict):
+            for key, item in node.items():
+                visit(key)
+                visit(item)
+
+    visit(value)
+    return tuple(found)
+
+
+def _package_dependencies(data: dict[str, object]) -> set[str]:
+    dependencies: set[str] = set()
+    for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        value = data.get(key)
+        if isinstance(value, dict):
+            dependencies.update(str(name).lower() for name in value.keys())
+    return dependencies
+
+
+def _package_manager_from_field(value: object) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    prefix = value.split("@", 1)[0].lower()
+    return PACKAGE_MANAGER_PREFIXES.get(prefix)
+
+
+def _add_environment_terms(environment_signals: set[str], raw_values: Iterable[str]) -> None:
+    flattened = " ".join(raw_values)
+    for term in ENVIRONMENT_TERMS:
+        if re.search(rf"\b{re.escape(term)}\b", flattened):
+            environment_signals.add(term)
+
+
+def _inspect_package_manifest(
+    path: Path,
+    *,
+    runtime_signals: set[str],
+    package_manager_signals: set[str],
+    environment_signals: set[str],
+    interface_signals: set[str],
+) -> None:
+    data = _load_json_mapping(path)
+    if data is None:
+        return
+
+    runtime_signals.add("node")
+    inferred_package_manager = _package_manager_from_field(data.get("packageManager"))
+    if inferred_package_manager is not None:
+        package_manager_signals.add(inferred_package_manager)
+    elif "packageManager" not in data:
+        package_manager_signals.add("npm")
+
+    engines = data.get("engines")
+    if isinstance(engines, dict):
+        node_engine = engines.get("node")
+        if isinstance(node_engine, str) and node_engine.strip():
+            environment_signals.add(f"node:{node_engine.strip()}")
+
+    if data.get("workspaces"):
+        environment_signals.add("workspace")
+
+    dependencies = _package_dependencies(data)
+    if dependencies & PACKAGE_INTERFACE_DEPS:
+        interface_signals.add("ui")
+    if dependencies & API_INTERFACE_DEPS:
+        interface_signals.add("http-api")
+
+
+def _inspect_pyproject(
+    path: Path,
+    *,
+    runtime_signals: set[str],
+    package_manager_signals: set[str],
+    environment_signals: set[str],
+    interface_signals: set[str],
+) -> None:
+    raw = _read_text(path)
+    if raw is None:
+        return
+
+    runtime_signals.add("python")
+    if "[tool.poetry]" in raw:
+        package_manager_signals.add("poetry")
+    if "[tool.uv" in raw:
+        package_manager_signals.add("uv")
+
+    requires_python = re.search(r'requires-python\s*=\s*["\']([^"\']+)["\']', raw)
+    if requires_python:
+        environment_signals.add(f"python:{requires_python.group(1).strip()}")
+
+    lowered = raw.lower()
+    if any(dep in lowered for dep in API_INTERFACE_DEPS):
+        interface_signals.add("http-api")
+
+
+def _inspect_workflow_file(
+    path: Path,
+    *,
+    ci_signals: set[str],
+    environment_signals: set[str],
+) -> None:
+    ci_signals.add("github-actions" if ".github/workflows" in path.as_posix() else "generic-ci")
+    raw = _load_yaml_data(path)
+    if raw is None:
+        return
+    strings = _flatten_scalar_strings(raw)
+    if any("ubuntu-" in value or "macos-" in value or "windows-" in value for value in strings):
+        environment_signals.add("ci-runner")
+    if any("container" in value or "docker" in value for value in strings):
+        environment_signals.add("container")
+    _add_environment_terms(environment_signals, strings)
+
+
+def _inspect_deploy_file(
+    path: Path,
+    *,
+    deploy_signals: set[str],
+    environment_signals: set[str],
+) -> None:
+    signal = KNOWN_DEPLOY_FILES.get(path.name)
+    if signal is not None:
+        deploy_signals.add(signal)
+        if signal == "docker":
+            environment_signals.add("container")
+
+
+def _iter_special_files(root: Path) -> tuple[Path, ...]:
+    files: list[Path] = []
+    github_workflows = root / ".github" / "workflows"
+    if github_workflows.exists() and github_workflows.is_dir():
+        files.extend(sorted(github_workflows.rglob("*.yml")))
+        files.extend(sorted(github_workflows.rglob("*.yaml")))
+    return tuple(files)
+
+
 def inspect_repo(repo_root: Path | str | None, *, max_depth: int = 2) -> RepoObservations:
     if repo_root is None:
-        return RepoObservations(None, False, (), (), (), (), (), (), (), (), None)
+        return RepoObservations(
+            root=None,
+            has_repo=False,
+            top_level_dirs=(),
+            top_level_files=(),
+            tree_paths=(),
+            manifests=(),
+            runtime_signals=(),
+            package_manager_signals=(),
+            ci_signals=(),
+            deploy_signals=(),
+            environment_signals=(),
+            interface_signals=(),
+            archetype_hint=None,
+        )
 
     root = Path(repo_root).resolve()
     if not root.exists() or not root.is_dir():
-        return RepoObservations(root, False, (), (), (), (), (), (), (), (), None)
+        return RepoObservations(
+            root=root,
+            has_repo=False,
+            top_level_dirs=(),
+            top_level_files=(),
+            tree_paths=(),
+            manifests=(),
+            runtime_signals=(),
+            package_manager_signals=(),
+            ci_signals=(),
+            deploy_signals=(),
+            environment_signals=(),
+            interface_signals=(),
+            archetype_hint=None,
+        )
 
     top_level_dirs: list[str] = []
     top_level_files: list[str] = []
@@ -309,6 +524,8 @@ def inspect_repo(repo_root: Path | str | None, *, max_depth: int = 2) -> RepoObs
     package_manager_signals: set[str] = set()
     ci_signals: set[str] = set()
     deploy_signals: set[str] = set()
+    environment_signals: set[str] = set()
+    interface_signals: set[str] = set()
 
     for child in sorted(root.iterdir(), key=lambda item: item.name.lower()):
         if child.name == ".git" or child.name == "__pycache__":
@@ -338,7 +555,6 @@ def inspect_repo(repo_root: Path | str | None, *, max_depth: int = 2) -> RepoObs
         ci_signals.add("generic-ci")
 
     if (root / "package.json").exists():
-        package_manager_signals.add("npm")
         runtime_signals.add("node")
     if (root / "pnpm-lock.yaml").exists() or (root / "pnpm-workspace.yaml").exists():
         package_manager_signals.add("pnpm")
@@ -352,8 +568,52 @@ def inspect_repo(repo_root: Path | str | None, *, max_depth: int = 2) -> RepoObs
         runtime_signals.add("python")
     if (root / "Dockerfile").exists():
         deploy_signals.add("docker")
+        environment_signals.add("container")
 
     tree_paths = _walk_repo_paths(root, max_depth=max_depth)
+    files_to_inspect: set[Path] = set()
+    for relative_path in tree_paths:
+        candidate = root / relative_path
+        if candidate.is_file():
+            files_to_inspect.add(candidate)
+    files_to_inspect.update(_iter_special_files(root))
+
+    for path in sorted(files_to_inspect):
+        if path.name == "package.json":
+            _inspect_package_manifest(
+                path,
+                runtime_signals=runtime_signals,
+                package_manager_signals=package_manager_signals,
+                environment_signals=environment_signals,
+                interface_signals=interface_signals,
+            )
+        elif path.name == "pyproject.toml":
+            _inspect_pyproject(
+                path,
+                runtime_signals=runtime_signals,
+                package_manager_signals=package_manager_signals,
+                environment_signals=environment_signals,
+                interface_signals=interface_signals,
+            )
+        elif path.name in KNOWN_DEPLOY_FILES:
+            _inspect_deploy_file(
+                path,
+                deploy_signals=deploy_signals,
+                environment_signals=environment_signals,
+            )
+        elif (
+            path.suffix in {".yml", ".yaml"}
+            and (".github/workflows/" in path.as_posix() or "/ci/" in path.as_posix())
+        ):
+            _inspect_workflow_file(
+                path,
+                ci_signals=ci_signals,
+                environment_signals=environment_signals,
+            )
+
+    if any(path.startswith("src/routes") or path.endswith("/routes") for path in tree_paths):
+        interface_signals.add("http-api")
+
     archetype_hint = _signal_to_archetype(
         tuple(top_level_dirs),
         tuple(sorted(manifests)),
@@ -372,6 +632,8 @@ def inspect_repo(repo_root: Path | str | None, *, max_depth: int = 2) -> RepoObs
         package_manager_signals=tuple(sorted(package_manager_signals)),
         ci_signals=tuple(sorted(ci_signals)),
         deploy_signals=tuple(sorted(deploy_signals)),
+        environment_signals=tuple(sorted(environment_signals)),
+        interface_signals=tuple(sorted(interface_signals)),
         archetype_hint=archetype_hint,
     )
 
@@ -470,7 +732,7 @@ def _select_relevant_repo_paths(
     template_name: str,
 ) -> tuple[str, ...]:
     if template_name in {"delivery-pipeline", "github-actions-pipeline"}:
-        keep_prefixes = (".github", "ci", "scripts", "docs")
+        keep_prefixes = (".github/workflows", "ci", "scripts", "docs")
     elif template_name == "api-service":
         keep_prefixes = ("src", "tests", "docs", "scripts")
     elif template_name == "web-app":
@@ -488,6 +750,14 @@ def _select_relevant_repo_paths(
         for path in repo_observations.tree_paths
         if path in keep_files or path.startswith(keep_prefixes)
     }
+    if template_name in {"delivery-pipeline", "github-actions-pipeline"}:
+        selected = {
+            path
+            for path in selected
+            if not path.startswith("docs/")
+            or "release" in path.lower()
+            or "runbook" in path.lower()
+        }
     return tuple(sorted(selected))
 
 

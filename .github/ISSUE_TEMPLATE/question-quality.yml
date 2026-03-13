@@ -1,0 +1,58 @@
+name: Question quality report
+description: Report redundant, missing, or low-signal questions.
+title: "[Question quality]: "
+labels: ["question-quality"]
+body:
+  - type: dropdown
+    id: regression_type
+    attributes:
+      label: Regression type
+      options:
+        - False positive question (asked something the repo already answered)
+        - False negative question (missed a decision-critical question)
+        - Weak question framing (question exists but is low signal)
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Prompt
+      description: Paste the exact prompt.
+    validations:
+      required: true
+  - type: input
+    id: repo_shape
+    attributes:
+      label: Repo shape
+      description: What kind of repo did this happen in?
+      placeholder: FastAPI service / React app / monorepo / CI pipeline / no repo
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: Profile
+      placeholder: balanced / coding-strict / explicit override
+    validations:
+      required: true
+  - type: textarea
+    id: actual_question
+    attributes:
+      label: Actual question or omission
+      description: Paste the redundant question, missing gap, or weak phrasing.
+    validations:
+      required: true
+  - type: textarea
+    id: better_behavior
+    attributes:
+      label: Better behavior
+      description: What should the skill have asked, suppressed, or inferred instead?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Repo evidence
+      description: Which repo files, manifests, workflows, or output already answered the question?
+    validations:
+      required: true

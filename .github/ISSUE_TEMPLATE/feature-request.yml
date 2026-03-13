@@ -1,0 +1,34 @@
+name: Feature request
+description: Propose a new capability, inference, or workflow improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use case
+      description: What real task are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: Current gap
+      description: What does the skill do today that is not enough?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired output, inference, or workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance signals
+      description: How would we know the feature is working?
+      placeholder: expected report sections, questions suppressed, new repo signals, release workflow behavior
+    validations:
+      required: true

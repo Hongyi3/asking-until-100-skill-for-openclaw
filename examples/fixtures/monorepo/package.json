@@ -1,3 +1,8 @@
 {
-  "name": "fixture-monorepo"
+  "name": "fixture-monorepo",
+  "packageManager": "pnpm@9.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

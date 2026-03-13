@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from extract_changelog import extract_changelog
 from package_skill import package_skill
 
 
@@ -47,6 +48,20 @@ def test_release_workflow_has_tag_and_manual_triggers_and_expected_assets() -> N
     assert "asking-until-100.skill" in step_text
     assert "sha256" in step_text
     assert "action-gh-release" in step_text
+    assert "extract_changelog.py" in step_text
+
+
+def test_clawhub_publish_workflow_uses_manual_dispatch_and_changelog() -> None:
+    workflow = yaml.safe_load((WORKFLOWS_DIR / "clawhub-publish.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["publish"]["steps"]
+    step_text = "\n".join(str(step) for step in steps)
+
+    assert workflow["name"] == "clawhub-publish"
+    assert "workflow_dispatch" in workflow["on"]
+    assert "CLAWHUB_TOKEN" in step_text
+    assert "clawhub publish" in step_text
+    assert "extract_changelog.py" in step_text
+    assert "--tags latest" in step_text
 
 
 def test_validate_workflow_still_covers_validation_and_tests() -> None:
@@ -60,12 +75,25 @@ def test_validate_workflow_still_covers_validation_and_tests() -> None:
     assert "package_skill.py" in step_text
 
 
+def test_extract_changelog_returns_version_notes() -> None:
+    notes = extract_changelog("1.0.0")
+
+    assert "Initial public release" in notes
+    assert "Readiness-driven questioning" in notes
+
+
 def test_repo_contains_public_release_metadata() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
     assert (REPO_ROOT / "LICENSE").exists()
     assert (REPO_ROOT / "CONTRIBUTING.md").exists()
     assert (REPO_ROOT / "SECURITY.md").exists()
-    assert "GitHub Releases are the canonical distribution channel" in readme
+    assert (REPO_ROOT / "CHANGELOG.md").exists()
+    assert (REPO_ROOT / "CODE_OF_CONDUCT.md").exists()
+    assert (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "bug-report.yml").exists()
+    assert (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "question-quality.yml").exists()
+    assert (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "feature-request.yml").exists()
+    assert (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").exists()
+    assert "clawhub install asking-until-100" in readme
     assert "asking-until-100.skill" in readme
     assert "asking-until-100.skill.sha256" in readme

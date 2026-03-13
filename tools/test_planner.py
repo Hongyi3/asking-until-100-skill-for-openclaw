@@ -208,12 +208,19 @@ def test_repo_inspection_detects_fixture_shapes_and_signals() -> None:
 
     assert monorepo.archetype_hint == "monorepo"
     assert "node" in monorepo.runtime_signals
+    assert "pnpm" in monorepo.package_manager_signals
+    assert "workspace" in monorepo.environment_signals
     assert frontend.archetype_hint == "web-app"
     assert "npm" in frontend.package_manager_signals
+    assert "node:>=20" in frontend.environment_signals
+    assert "ui" in frontend.interface_signals
     assert "github-actions" in build_repo.ci_signals
     assert "fly.io" in build_repo.deploy_signals
+    assert "container" in build_repo.environment_signals
+    assert "production" in build_repo.environment_signals
     assert "python" in mixed.runtime_signals
     assert "pnpm" in mixed.package_manager_signals
+    assert "workspace" in mixed.environment_signals
 
 
 def test_repo_aware_coding_preview_uses_explicit_repo_root_structure() -> None:
